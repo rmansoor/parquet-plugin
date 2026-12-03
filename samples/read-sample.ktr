@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation><info><name>sample-read-parquet</name><parameters><parameter><name>LIMIT</name><default_value>0</default_value><description/></parameter></parameters></info>
+<order><hop><from>Parquet Input (DuckDB)</from><to>Show rows</to><enabled>Y</enabled></hop></order>
+<step><name>Parquet Input (DuckDB)</name><type>CrosswalkDuckDbParquetInput</type><copies>1</copies>
+ <files><name>${Internal.Entry.Current.Directory}/out</name></files>
+ <union_by_name>Y</union_by_name><include_filename>Y</include_filename><filename_field>source_file</filename_field><row_limit>${LIMIT}</row_limit>
+ <fields>
+  <field><column>id</column><name>id</name><type>Integer</type><length>-1</length><precision>-1</precision></field>
+  <field><column>name</column><name>name</name><type>String</type><length>-1</length><precision>-1</precision></field>
+  <field><column>amount</column><name>amount</name><type>BigNumber</type><length>-1</length><precision>-1</precision></field>
+  <field><column>ratio</column><name>ratio</name><type>Number</type><length>-1</length><precision>-1</precision></field>
+  <field><column>active</column><name>active</name><type>Boolean</type><length>-1</length><precision>-1</precision></field>
+  <field><column>created</column><name>created</name><type>Timestamp</type><format>yyyy-MM-dd HH:mm:ss.SSS</format><length>-1</length><precision>-1</precision></field>
+ </fields>
+ <GUI><xloc>100</xloc><yloc>100</yloc><draw>Y</draw></GUI></step>
+<step><name>Show rows</name><type>WriteToLog</type><copies>1</copies>
+ <loglevel>log_level_basic</loglevel><displayHeader>Y</displayHeader><limitRows>Y</limitRows><limitRowsNumber>3</limitRowsNumber><logmessage/><fields/>
+ <GUI><xloc>300</xloc><yloc>100</yloc><draw>Y</draw></GUI></step>
+</transformation>

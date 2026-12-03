@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation><info><name>sample-write-parquet</name></info>
+<order>
+ <hop><from>Generate rows</from><to>Add id</to><enabled>Y</enabled></hop>
+ <hop><from>Add id</from><to>Parquet Output (DuckDB)</to><enabled>Y</enabled></hop>
+</order>
+<step><name>Generate rows</name><type>RowGenerator</type><copies>1</copies>
+ <fields>
+  <field><name>name</name><type>String</type><format></format><currency/><decimal>.</decimal><group/><nullif>Zoë – 東京</nullif><length>-1</length><precision>-1</precision><set_empty_string>N</set_empty_string></field>
+  <field><name>amount</name><type>BigNumber</type><format></format><currency/><decimal>.</decimal><group/><nullif>1234.56</nullif><length>-1</length><precision>-1</precision><set_empty_string>N</set_empty_string></field>
+  <field><name>ratio</name><type>Number</type><format></format><currency/><decimal>.</decimal><group/><nullif>0.5</nullif><length>-1</length><precision>-1</precision><set_empty_string>N</set_empty_string></field>
+  <field><name>active</name><type>Boolean</type><format></format><currency/><decimal>.</decimal><group/><nullif>Y</nullif><length>-1</length><precision>-1</precision><set_empty_string>N</set_empty_string></field>
+  <field><name>created</name><type>Date</type><format>yyyy/MM/dd HH:mm:ss.SSS</format><currency/><decimal>.</decimal><group/><nullif>2026/12/03 10:15:30.123</nullif><length>-1</length><precision>-1</precision><set_empty_string>N</set_empty_string></field>
+ </fields>
+ <limit>100000</limit><never_ending>N</never_ending><interval_in_ms>5000</interval_in_ms><row_time_field/><last_time_field/>
+ <GUI><xloc>100</xloc><yloc>100</yloc><draw>Y</draw></GUI></step>
+<step><name>Add id</name><type>Sequence</type><copies>1</copies>
+ <valuename>id</valuename><use_database>N</use_database><connection/><schema/><seqname/><use_counter>Y</use_counter><counter_name/><start_at>1</start_at><increment_by>1</increment_by><max_value>999999999</max_value>
+ <GUI><xloc>250</xloc><yloc>100</yloc><draw>Y</draw></GUI></step>
+<step><name>Parquet Output (DuckDB)</name><type>CrosswalkDuckDbParquetOutput</type><copies>1</copies>
+ <filename>${Internal.Entry.Current.Directory}/out/sales</filename><extension>parquet</extension><overwrite>Y</overwrite>
+ <create_parent_folder>Y</create_parent_folder><compression>ZSTD</compression><add_to_result>Y</add_to_result><fields/>
+ <GUI><xloc>400</xloc><yloc>100</yloc><draw>Y</draw></GUI></step>
+</transformation>
