@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <transformation><info><name>sample-read-parquet</name><parameters><parameter><name>LIMIT</name><default_value>0</default_value><description/></parameter></parameters></info>
-<order><hop><from>Parquet Input (DuckDB)</from><to>Show rows</to><enabled>Y</enabled></hop></order>
-<step><name>Parquet Input (DuckDB)</name><type>CrosswalkDuckDbParquetInput</type><copies>1</copies>
+<order><hop><from>DuckDB Parquet Input</from><to>Show rows</to><enabled>Y</enabled></hop></order>
+<step><name>DuckDB Parquet Input</name><type>DuckDBParquetInput</type><copies>1</copies>
  <files><name>${Internal.Entry.Current.Directory}/out</name></files>
  <union_by_name>Y</union_by_name><include_filename>Y</include_filename><filename_field>source_file</filename_field><row_limit>${LIMIT}</row_limit>
  <fields>

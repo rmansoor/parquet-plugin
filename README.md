@@ -5,8 +5,8 @@ Two Pentaho Data Integration steps that read and write Apache Parquet through an
 
 | Step | Category | Replaces |
 |---|---|---|
-| **Parquet Input (DuckDB)** | Input | Parquet Input (big-data-plugin) |
-| **Parquet Output (DuckDB)** | Output | Parquet Output (big-data-plugin) |
+| **DuckDB Parquet Input** | Input | Parquet Input (big-data-plugin) |
+| **DuckDB Parquet Output** | Output | Parquet Output (big-data-plugin) |
 
 The classic Parquet steps in `big-data-plugin` run Parquet-MR through the Hadoop shim layer and a named
 cluster. These steps need none of that: the plugin is one step jar plus the DuckDB JDBC driver, and
@@ -24,7 +24,7 @@ Restart Spoon, Pan, Kitchen or Carte. Tested with PDI CE 9.4 (Java 11) and 10.1 
 DuckDB ships native libraries for **Linux x64/arm64, Windows x64 and macOS on Apple silicon**.
 Intel Macs are not supported by the DuckDB release this plugin uses.
 
-## Parquet Input (DuckDB)
+## DuckDB Parquet Input
 
 * **Files, folders or wildcards.** A file, a folder (every `*.parquet` below it, recursively) or a
   local wildcard such as `/data/sales/2026-*.parquet`. Variables are supported.
@@ -59,7 +59,7 @@ STRUCT, MAP) are read as their text form.
 A Parquet `TIMESTAMP` that is *not* UTC-adjusted is a wall-clock value; it is interpreted in the JVM
 time zone, as PDI does for database timestamps.
 
-## Parquet Output (DuckDB)
+## DuckDB Parquet Output
 
 * File name with variables, extension, optional date/time stamp or custom format, overwrite,
   create parent folder, add to result.

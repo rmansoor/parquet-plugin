@@ -2,7 +2,7 @@
 <transformation><info><name>sample-write-parquet</name></info>
 <order>
  <hop><from>Generate rows</from><to>Add id</to><enabled>Y</enabled></hop>
- <hop><from>Add id</from><to>Parquet Output (DuckDB)</to><enabled>Y</enabled></hop>
+ <hop><from>Add id</from><to>DuckDB Parquet Output</to><enabled>Y</enabled></hop>
 </order>
 <step><name>Generate rows</name><type>RowGenerator</type><copies>1</copies>
  <fields>
@@ -17,7 +17,7 @@
 <step><name>Add id</name><type>Sequence</type><copies>1</copies>
  <valuename>id</valuename><use_database>N</use_database><connection/><schema/><seqname/><use_counter>Y</use_counter><counter_name/><start_at>1</start_at><increment_by>1</increment_by><max_value>999999999</max_value>
  <GUI><xloc>250</xloc><yloc>100</yloc><draw>Y</draw></GUI></step>
-<step><name>Parquet Output (DuckDB)</name><type>CrosswalkDuckDbParquetOutput</type><copies>1</copies>
+<step><name>DuckDB Parquet Output</name><type>DuckDBParquetOutput</type><copies>1</copies>
  <filename>${Internal.Entry.Current.Directory}/out/sales</filename><extension>parquet</extension><overwrite>Y</overwrite>
  <create_parent_folder>Y</create_parent_folder><compression>ZSTD</compression><add_to_result>Y</add_to_result><fields/>
  <GUI><xloc>400</xloc><yloc>100</yloc><draw>Y</draw></GUI></step>
