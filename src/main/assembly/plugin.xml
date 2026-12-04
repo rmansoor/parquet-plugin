@@ -10,12 +10,12 @@
   <files>
     <file>
       <source>${project.build.directory}/${project.build.finalName}.jar</source>
-      <outputDirectory>pdi-duckdb-parquet-plugin</outputDirectory>
+      <outputDirectory>parquet-plugin</outputDirectory>
     </file>
   </files>
   <dependencySets>
     <dependencySet>
-      <outputDirectory>pdi-duckdb-parquet-plugin/lib</outputDirectory>
+      <outputDirectory>parquet-plugin/lib</outputDirectory>
       <useProjectArtifact>false</useProjectArtifact>
       <scope>runtime</scope>
     </dependencySet>

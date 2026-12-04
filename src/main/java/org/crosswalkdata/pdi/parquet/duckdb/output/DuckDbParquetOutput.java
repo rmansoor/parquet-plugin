@@ -147,7 +147,7 @@ public class DuckDbParquetOutput extends BaseStep implements StepInterface {
   }
 
   private void writeRemote( String compression, long rowGroupSize ) throws IOException, KettleException {
-    Path partial = Files.createTempFile( "pdi-duckdb-parquet-", ".parquet" );
+    Path partial = Files.createTempFile( "parquet-plugin-", ".parquet" );
     Files.delete( partial ); // DuckDB creates the file itself
     try {
       data.writer.finish( partial, compression, rowGroupSize );

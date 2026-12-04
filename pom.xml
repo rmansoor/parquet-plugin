@@ -5,9 +5,9 @@
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>org.crosswalkdata.pdi</groupId>
-  <artifactId>pdi-duckdb-parquet-plugin</artifactId>
+  <artifactId>parquet-plugin</artifactId>
   <version>1.0.0-SNAPSHOT</version>
-  <name>PDI Parquet steps powered by DuckDB</name>
+  <name>Parquet plugin for PDI (DuckDB)</name>
   <description>Parquet Input and Parquet Output steps for Pentaho Data Integration that read and write Parquet
     through an embedded DuckDB engine, with no Hadoop, shim or named-cluster dependency.</description>
 

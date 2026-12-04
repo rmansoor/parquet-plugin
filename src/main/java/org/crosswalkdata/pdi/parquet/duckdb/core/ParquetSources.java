@@ -159,7 +159,7 @@ public final class ParquetSources implements AutoCloseable {
 
   private Path temp() throws IOException {
     if ( tempDirectory == null ) {
-      tempDirectory = Files.createTempDirectory( "pdi-duckdb-parquet-in-" );
+      tempDirectory = Files.createTempDirectory( "parquet-plugin-in-" );
     }
     return tempDirectory;
   }

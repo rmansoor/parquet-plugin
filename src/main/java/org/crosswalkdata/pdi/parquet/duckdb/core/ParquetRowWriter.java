@@ -91,7 +91,7 @@ public final class ParquetRowWriter implements AutoCloseable {
     Path temp = null;
     Connection connection = null;
     try {
-      temp = Files.createTempDirectory( "pdi-duckdb-parquet-out-" );
+      temp = Files.createTempDirectory( "parquet-plugin-out-" );
       connection = DuckDb.open( temp, memoryLimit );
       List<String> ddl = new ArrayList<>();
       for ( Column column : columns ) {

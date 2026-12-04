@@ -1,4 +1,4 @@
-# Parquet steps for PDI, powered by DuckDB
+# parquet-plugin: Parquet steps for PDI, powered by DuckDB
 
 Two Pentaho Data Integration steps that read and write Apache Parquet through an embedded
 [DuckDB](https://duckdb.org) engine:
@@ -16,7 +16,7 @@ DuckDB runs inside the PDI JVM. No Hadoop, shim, named cluster or network access
 
 ```bash
 mvn package
-unzip target/pdi-duckdb-parquet-plugin-*.zip -d <pdi>/data-integration/plugins/
+unzip target/parquet-plugin-*.zip -d <pdi>/data-integration/plugins/
 ```
 
 Restart Spoon, Pan, Kitchen or Carte. Tested with PDI CE 9.4 (Java 11) and 10.1 (Java 21).
@@ -113,7 +113,7 @@ Both steps support metadata injection for every setting and for the files and fi
 ## Build
 
 ```bash
-mvn package     # runs the tests and builds target/pdi-duckdb-parquet-plugin-<version>.zip
+mvn package     # runs the tests and builds target/parquet-plugin-<version>.zip
 ```
 
 Kettle is a `provided` dependency (compiled against 10.2; the step API used is the same in 9.4–11.x).
