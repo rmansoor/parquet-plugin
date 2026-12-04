@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation>
+  <info>
+    <name>01 - Monthly revenue report</name>
+    <description>Completed orders from a partitioned Parquet data set, aggregated by month, country and customer segment into a CSV report.</description>
+    <extended_description/>
+    <trans_version/>
+    <trans_type>Normal</trans_type>
+    <parameters/>
+    <size_rowset>10000</size_rowset>
+  </info>
+  <notepads>
+    <notepad>
+      <note>Monthly revenue report
+
+Reads the partitioned order history (data/orders/year=YYYY/month=MM/*.parquet; the folder names become the
+year and month fields), keeps completed, well-formed order lines, adds the customer's country and segment,
+computes the net amount after discount and writes revenue per month, country and segment to
+output/revenue_by_month_country_segment.csv for finance or a BI tool.</note>
+      <xloc>40</xloc><yloc>300</yloc><width>760</width><heigth>110</heigth>
+      <fontname/><fontsize>-1</fontsize><fontbold>N</fontbold><fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred><fontcolorgreen>58</fontcolorgreen><fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred><backgroundcolorgreen>232</backgroundcolorgreen><backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred><bordercolorgreen>58</bordercolorgreen><bordercolorblue>90</bordercolorblue>
+      <drawshadow>Y</drawshadow>
+    </notepad>
+  </notepads>
+  <order>
+    <hop><from>Read orders</from><to>Completed orders only</to><enabled>Y</enabled></hop>
+    <hop><from>Completed orders only</from><to>Add customer country and segment</to><enabled>Y</enabled></hop>
+    <hop><from>Read customers</from><to>Add customer country and segment</to><enabled>Y</enabled></hop>
+    <hop><from>Add customer country and segment</from><to>Net amount after discount</to><enabled>Y</enabled></hop>
+    <hop><from>Net amount after discount</from><to>Sort by month, country, segment</to><enabled>Y</enabled></hop>
+    <hop><from>Sort by month, country, segment</from><to>Revenue per month, country, segment</to><enabled>Y</enabled></hop>
+    <hop><from>Revenue per month, country, segment</from><to>Write revenue report CSV</to><enabled>Y</enabled></hop>
+  </order>
+  <step>
+    <name>Read orders</name>
+    <type>DuckDBParquetInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <files><name>${Internal.Entry.Current.Directory}/data/orders</name></files>
+    <union_by_name>Y</union_by_name>
+    <hive_partitioning>Y</hive_partitioning>
+    <allow_missing_files>N</allow_missing_files>
+    <include_filename>N</include_filename>
+    <filename_field>filename</filename_field>
+    <row_limit/>
+    <memory_limit/>
+    <fields>
+      <field><column>order_id</column><name>order_id</name><type>Integer</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>order_ts</column><name>order_ts</name><type>Timestamp</type><format>yyyy-MM-dd HH:mm:ss</format><length>-1</length><precision>-1</precision></field>
+      <field><column>customer_id</column><name>customer_id</name><type>Integer</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>sku</column><name>sku</name><type>String</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>quantity</column><name>quantity</name><type>Integer</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>unit_price</column><name>unit_price</name><type>BigNumber</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>discount_pct</column><name>discount_pct</name><type>BigNumber</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>channel</column><name>channel</name><type>String</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>status</column><name>status</name><type>String</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>year</column><name>year</name><type>Integer</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>month</column><name>month</name><type>Integer</type><format/><length>-1</length><precision>-1</precision></field>
+    </fields>
+    <GUI><xloc>40</xloc><yloc>120</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Completed orders only</name>
+    <type>FilterRows</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <send_true_to>Add customer country and segment</send_true_to>
+    <send_false_to/>
+    <compare>
+      <condition><negated>N</negated><conditions><condition><negated>N</negated><leftvalue>status</leftvalue><function>=</function><rightvalue/><value><name>constant</name><type>String</type><text>COMPLETED</text><length>-1</length><precision>-1</precision><isnull>N</isnull><mask/></value></condition><condition><negated>N</negated><operator>AND</operator><leftvalue>customer_id</leftvalue><function>IS NOT NULL</function><rightvalue/></condition><condition><negated>N</negated><operator>AND</operator><leftvalue>unit_price</leftvalue><function>IS NOT NULL</function><rightvalue/></condition><condition><negated>N</negated><operator>AND</operator><leftvalue>quantity</leftvalue><function>&gt;</function><rightvalue/><value><name>constant</name><type>Integer</type><text>0</text><length>-1</length><precision>-1</precision><isnull>N</isnull><mask/></value></condition></conditions></condition>
+    </compare>
+    <GUI><xloc>200</xloc><yloc>120</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Read customers</name>
+    <type>DuckDBParquetInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <files><name>${Internal.Entry.Current.Directory}/data/customers.parquet</name></files>
+    <union_by_name>Y</union_by_name>
+    <hive_partitioning>N</hive_partitioning>
+    <allow_missing_files>N</allow_missing_files>
+    <include_filename>N</include_filename>
+    <filename_field>filename</filename_field>
+    <row_limit/>
+    <memory_limit/>
+    <fields>
+      <field><column>customer_id</column><name>customer_id</name><type>Integer</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>country_code</column><name>country_code</name><type>String</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>segment</column><name>segment</name><type>String</type><format/><length>-1</length><precision>-1</precision></field>
+    </fields>
+    <GUI><xloc>360</xloc><yloc>20</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Add customer country and segment</name>
+    <type>StreamLookup</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <from>Read customers</from>
+    <input_sorted>N</input_sorted>
+    <preserve_memory>Y</preserve_memory>
+    <sorted_list>N</sorted_list>
+    <integer_pair>N</integer_pair>
+    <lookup><key><name>customer_id</name><field>customer_id</field></key><value><name>country_code</name><rename>country_code</rename><default/><type>String</type></value><value><name>segment</name><rename>segment</rename><default/><type>String</type></value></lookup>
+    <GUI><xloc>360</xloc><yloc>120</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Net amount after discount</name>
+    <type>Calculator</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <calculation><field_name>one</field_name><calc_type>CONSTANT</calc_type><field_a>1</field_a><field_b/><field_c/>
+      <value_type>BigNumber</value_type><value_length>-1</value_length><value_precision>-1</value_precision>
+      <remove>Y</remove><conversion_mask/><decimal_symbol/><grouping_symbol/><currency_symbol/></calculation>
+    <calculation><field_name>kept_share</field_name><calc_type>SUBTRACT</calc_type><field_a>one</field_a><field_b>discount_pct</field_b><field_c/>
+      <value_type>BigNumber</value_type><value_length>-1</value_length><value_precision>-1</value_precision>
+      <remove>Y</remove><conversion_mask/><decimal_symbol/><grouping_symbol/><currency_symbol/></calculation>
+    <calculation><field_name>gross_amount</field_name><calc_type>MULTIPLY</calc_type><field_a>unit_price</field_a><field_b>quantity</field_b><field_c/>
+      <value_type>BigNumber</value_type><value_length>-1</value_length><value_precision>-1</value_precision>
+      <remove>N</remove><conversion_mask>0.00</conversion_mask><decimal_symbol/><grouping_symbol/><currency_symbol/></calculation>
+    <calculation><field_name>net_amount</field_name><calc_type>MULTIPLY</calc_type><field_a>gross_amount</field_a><field_b>kept_share</field_b><field_c/>
+      <value_type>BigNumber</value_type><value_length>-1</value_length><value_precision>-1</value_precision>
+      <remove>N</remove><conversion_mask>0.00</conversion_mask><decimal_symbol/><grouping_symbol/><currency_symbol/></calculation>
+    <GUI><xloc>520</xloc><yloc>120</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Sort by month, country, segment</name>
+    <type>SortRows</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <directory>%%java.io.tmpdir%%</directory>
+    <prefix>out</prefix>
+    <sort_size>1000000</sort_size>
+    <free_memory/>
+    <compress>N</compress>
+    <compress_variable/>
+    <unique_rows>N</unique_rows>
+    <fields><field><name>year</name><ascending>Y</ascending><case_sensitive>N</case_sensitive><collator_enabled>N</collator_enabled><collator_strength>0</collator_strength><presorted>N</presorted></field><field><name>month</name><ascending>Y</ascending><case_sensitive>N</case_sensitive><collator_enabled>N</collator_enabled><collator_strength>0</collator_strength><presorted>N</presorted></field><field><name>country_code</name><ascending>Y</ascending><case_sensitive>N</case_sensitive><collator_enabled>N</collator_enabled><collator_strength>0</collator_strength><presorted>N</presorted></field><field><name>segment</name><ascending>Y</ascending><case_sensitive>N</case_sensitive><collator_enabled>N</collator_enabled><collator_strength>0</collator_strength><presorted>N</presorted></field></fields>
+    <GUI><xloc>680</xloc><yloc>120</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Revenue per month, country, segment</name>
+    <type>GroupBy</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <all_rows>N</all_rows>
+    <ignore_aggregate>N</ignore_aggregate>
+    <field_ignore/>
+    <directory>%%java.io.tmpdir%%</directory>
+    <prefix>grp</prefix>
+    <add_linenr>N</add_linenr>
+    <linenr_fieldname/>
+    <give_back_row>N</give_back_row>
+    <group><field><name>year</name></field><field><name>month</name></field><field><name>country_code</name></field><field><name>segment</name></field></group>
+    <fields><field><aggregate>order_lines</aggregate><subject>order_id</subject><type>COUNT_ALL</type><valuefield/></field><field><aggregate>units</aggregate><subject>quantity</subject><type>SUM</type><valuefield/></field><field><aggregate>net_revenue</aggregate><subject>net_amount</subject><type>SUM</type><valuefield/></field><field><aggregate>avg_line_value</aggregate><subject>net_amount</subject><type>AVERAGE</type><valuefield/></field></fields>
+    <GUI><xloc>840</xloc><yloc>120</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Write revenue report CSV</name>
+    <type>TextFileOutput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <separator>,</separator>
+    <enclosure>"</enclosure>
+    <enclosure_forced>N</enclosure_forced>
+    <enclosure_fix_disabled>N</enclosure_fix_disabled>
+    <header>Y</header>
+    <footer>N</footer>
+    <format>UNIX</format>
+    <compression>None</compression>
+    <encoding>UTF-8</encoding>
+    <endedLine/>
+    <fileNameInField>N</fileNameInField>
+    <fileNameField/>
+    <create_parent_folder>Y</create_parent_folder>
+    <file>
+      <name>${Internal.Entry.Current.Directory}/output/revenue_by_month_country_segment</name>
+      <is_command>N</is_command>
+      <servlet_output>N</servlet_output>
+      <do_not_open_new_file_init>N</do_not_open_new_file_init>
+      <extention>csv</extention>
+      <append>N</append>
+      <split>N</split>
+      <haspartno>N</haspartno>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <SpecifyFormat>N</SpecifyFormat>
+      <date_time_format/>
+      <add_to_result_filenames>Y</add_to_result_filenames>
+      <pad>N</pad>
+      <fast_dump>N</fast_dump>
+      <splitevery>0</splitevery>
+    </file>
+    <fields>
+      <field><name>year</name><type>Integer</type><format>0</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>month</name><type>Integer</type><format>00</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>country_code</name><type>String</type><format/><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>segment</name><type>String</type><format/><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>order_lines</name><type>Integer</type><format>0</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>units</name><type>Integer</type><format>0</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>net_revenue</name><type>BigNumber</type><format>0.00</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>avg_line_value</name><type>BigNumber</type><format>0.00</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+    </fields>
+    <GUI><xloc>1000</xloc><yloc>120</yloc><draw>Y</draw></GUI>
+  </step>
+</transformation>

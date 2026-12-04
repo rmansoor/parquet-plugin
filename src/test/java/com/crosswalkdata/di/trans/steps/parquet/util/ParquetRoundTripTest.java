@@ -230,6 +230,40 @@ public class ParquetRoundTripTest {
     assertEquals( new BigDecimal( "20.00" ), read( new String[] { file.toString() }, fields, false, 0 ).get( 0 )[ 0 ] );
   }
 
+  /**
+   * DuckDB 2.0.1's JDBC driver returns the wrong offset for TIMESTAMP WITH TIME ZONE values in the hours after a
+   * daylight-saving change in the session time zone. Instants around the US and EU autumn/spring changes must survive
+   * a write/read round trip unchanged, whatever the JVM time zone.
+   */
+  @Test
+  public void timestampsSurviveDaylightSavingChanges() throws Exception {
+    java.util.TimeZone original = java.util.TimeZone.getDefault();
+    String[] instants = { "2026-11-01T05:30:00Z", "2026-11-01T06:30:00Z", "2026-11-01T09:59:59.123456Z",
+      "2026-03-08T07:30:00Z", "2026-10-25T00:30:00Z", "2026-10-25T01:30:00Z", "2026-03-29T01:30:00Z" };
+    try {
+      for ( String zone : new String[] { "America/New_York", "Europe/Berlin", "UTC" } ) {
+        java.util.TimeZone.setDefault( java.util.TimeZone.getTimeZone( zone ) );
+        ValueMetaTimestamp ts = new ValueMetaTimestamp( "ts" );
+        List<ParquetRowWriter.Column> columns = new ArrayList<>();
+        columns.add( new ParquetRowWriter.Column( "ts", "TIMESTAMP WITH TIME ZONE", 0, 0, ts, 0 ) );
+        List<Object[]> rows = new ArrayList<>();
+        for ( String instant : instants ) {
+          rows.add( new Object[] { Timestamp.from( java.time.Instant.parse( instant ) ) } );
+        }
+        Path file = write( columns, rows, null );
+        List<ParquetRowReader.Field> fields = new ArrayList<>();
+        fields.add( new ParquetRowReader.Field( "ts", new ValueMetaTimestamp( "ts" ) ) );
+        List<Object[]> back = read( new String[] { file.toString() }, fields, false, 0 );
+        for ( int i = 0; i < instants.length; i++ ) {
+          assertEquals( "JVM zone " + zone, java.time.Instant.parse( instants[ i ] ),
+            ( (Timestamp) back.get( i )[ 0 ] ).toInstant() );
+        }
+      }
+    } finally {
+      java.util.TimeZone.setDefault( original );
+    }
+  }
+
   private static Object[] row( String name, long id ) {
     return new Object[] { name, id, null, null, null, null, null, null };
   }

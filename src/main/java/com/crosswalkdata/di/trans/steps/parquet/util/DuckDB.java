@@ -39,6 +39,10 @@ public final class DuckDB {
       // Parquet support is built into the driver. Never download extensions at run time: PDI servers are often
       // offline, and fetching code during a transformation is not something an operator expects.
       statement.execute( "SET autoinstall_known_extensions = false" );
+      // Run the session in UTC so results never depend on the server's time zone (for example the text form of a
+      // TIMESTAMP WITH TIME ZONE read into a String field). Date/time values themselves are read as epoch
+      // microseconds, see ParquetRowReader.
+      statement.execute( "SET TimeZone = 'UTC'" );
       if ( tempDirectory != null ) {
         statement.execute( "SET temp_directory = " + literal( tempDirectory.toString() ) );
       }

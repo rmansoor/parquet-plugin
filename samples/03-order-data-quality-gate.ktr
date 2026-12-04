@@ -1,0 +1,288 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation>
+  <info>
+    <name>03 - Order data quality gate</name>
+    <description>Validates incoming order lines: valid rows go to a Parquet data set, rejected rows to a CSV with the reason and source file.</description>
+    <extended_description/>
+    <trans_version/>
+    <trans_type>Normal</trans_type>
+    <parameters/>
+    <size_rowset>10000</size_rowset>
+  </info>
+  <notepads>
+    <notepad>
+      <note>Order data quality gate
+
+Checks every incoming order line against business rules (known customer, quantity of at least 1, known
+product, price present). Valid lines are written to output/validated/orders.parquet for downstream loads;
+rejected lines go to output/rejected_order_lines.csv with the rule that failed and the Parquet file they
+came from, so the data provider can correct them. A summary of rejections per reason is written to the log.</note>
+      <xloc>40</xloc><yloc>300</yloc><width>780</width><heigth>110</heigth>
+      <fontname/><fontsize>-1</fontsize><fontbold>N</fontbold><fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred><fontcolorgreen>58</fontcolorgreen><fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred><backgroundcolorgreen>232</backgroundcolorgreen><backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred><bordercolorgreen>58</bordercolorgreen><bordercolorblue>90</bordercolorblue>
+      <drawshadow>Y</drawshadow>
+    </notepad>
+  </notepads>
+  <order>
+    <hop><from>Read incoming orders</from><to>Look up product</to><enabled>Y</enabled></hop>
+    <hop><from>Read products</from><to>Look up product</to><enabled>Y</enabled></hop>
+    <hop><from>Look up product</from><to>Apply quality rules</to><enabled>Y</enabled></hop>
+    <hop><from>Apply quality rules</from><to>Passes all rules?</to><enabled>Y</enabled></hop>
+    <hop><from>Passes all rules?</from><to>Drop helper fields</to><enabled>Y</enabled></hop>
+    <hop><from>Passes all rules?</from><to>Write rejected lines (CSV)</to><enabled>Y</enabled></hop>
+    <hop><from>Drop helper fields</from><to>Write valid orders (Parquet)</to><enabled>Y</enabled></hop>
+    <hop><from>Write rejected lines (CSV)</from><to>Count rejections per reason</to><enabled>Y</enabled></hop>
+    <hop><from>Count rejections per reason</from><to>Rejections per reason</to><enabled>Y</enabled></hop>
+    <hop><from>Rejections per reason</from><to>Log rejection summary</to><enabled>Y</enabled></hop>
+  </order>
+  <step>
+    <name>Read incoming orders</name>
+    <type>DuckDBParquetInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <files><name>${Internal.Entry.Current.Directory}/data/orders</name></files>
+    <union_by_name>Y</union_by_name>
+    <hive_partitioning>N</hive_partitioning>
+    <allow_missing_files>N</allow_missing_files>
+    <include_filename>Y</include_filename>
+    <filename_field>source_file</filename_field>
+    <row_limit/>
+    <memory_limit/>
+    <fields>
+      <field><column>order_id</column><name>order_id</name><type>Integer</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>order_ts</column><name>order_ts</name><type>Timestamp</type><format>yyyy-MM-dd HH:mm:ss</format><length>-1</length><precision>-1</precision></field>
+      <field><column>customer_id</column><name>customer_id</name><type>Integer</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>sku</column><name>sku</name><type>String</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>quantity</column><name>quantity</name><type>Integer</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>unit_price</column><name>unit_price</name><type>BigNumber</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>discount_pct</column><name>discount_pct</name><type>BigNumber</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>channel</column><name>channel</name><type>String</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>status</column><name>status</name><type>String</type><format/><length>-1</length><precision>-1</precision></field>
+    </fields>
+    <GUI><xloc>40</xloc><yloc>120</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Read products</name>
+    <type>DuckDBParquetInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <files><name>${Internal.Entry.Current.Directory}/data/products.parquet</name></files>
+    <union_by_name>Y</union_by_name>
+    <hive_partitioning>N</hive_partitioning>
+    <allow_missing_files>N</allow_missing_files>
+    <include_filename>N</include_filename>
+    <filename_field>filename</filename_field>
+    <row_limit/>
+    <memory_limit/>
+    <fields>
+      <field><column>sku</column><name>sku</name><type>String</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>product_name</column><name>product_name</name><type>String</type><format/><length>-1</length><precision>-1</precision></field>
+    </fields>
+    <GUI><xloc>200</xloc><yloc>20</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Look up product</name>
+    <type>StreamLookup</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <from>Read products</from>
+    <input_sorted>N</input_sorted>
+    <preserve_memory>Y</preserve_memory>
+    <sorted_list>N</sorted_list>
+    <integer_pair>N</integer_pair>
+    <lookup><key><name>sku</name><field>sku</field></key><value><name>product_name</name><rename>product_name</rename><default/><type>String</type></value></lookup>
+    <GUI><xloc>200</xloc><yloc>120</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Apply quality rules</name>
+    <type>ScriptValueMod</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <compatible>N</compatible>
+    <optimizationLevel>9</optimizationLevel>
+    <jsScripts><jsScript><jsScript_type>0</jsScript_type><jsScript_name>Quality rules</jsScript_name>
+      <jsScript_script>// One reason per rejected order line; null means the line passes every rule.
+var reject_reason = null;
+if (customer_id == null) {
+  reject_reason = "Missing customer";
+} else if (quantity == null || quantity &lt;= 0) {
+  reject_reason = "Quantity must be at least 1";
+} else if (product_name == null) {
+  reject_reason = "Unknown product SKU";
+} else if (unit_price == null) {
+  reject_reason = "Missing unit price";
+}</jsScript_script></jsScript></jsScripts>
+    <fields><field><name>reject_reason</name><rename>reject_reason</rename><type>String</type><length>-1</length><precision>-1</precision><replace>N</replace></field></fields>
+    <GUI><xloc>360</xloc><yloc>120</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Passes all rules?</name>
+    <type>FilterRows</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <send_true_to>Drop helper fields</send_true_to>
+    <send_false_to>Write rejected lines (CSV)</send_false_to>
+    <compare>
+      <condition><negated>N</negated><conditions><condition><negated>N</negated><leftvalue>reject_reason</leftvalue><function>IS NULL</function><rightvalue/></condition></conditions></condition>
+    </compare>
+    <GUI><xloc>520</xloc><yloc>120</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Drop helper fields</name>
+    <type>SelectValues</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <fields><field><name>order_id</name><rename>order_id</rename><length>-2</length><precision>-2</precision></field><field><name>order_ts</name><rename>order_ts</rename><length>-2</length><precision>-2</precision></field><field><name>customer_id</name><rename>customer_id</rename><length>-2</length><precision>-2</precision></field><field><name>sku</name><rename>sku</rename><length>-2</length><precision>-2</precision></field><field><name>quantity</name><rename>quantity</rename><length>-2</length><precision>-2</precision></field><field><name>unit_price</name><rename>unit_price</rename><length>-2</length><precision>-2</precision></field><field><name>discount_pct</name><rename>discount_pct</rename><length>-2</length><precision>-2</precision></field><field><name>channel</name><rename>channel</rename><length>-2</length><precision>-2</precision></field><field><name>status</name><rename>status</rename><length>-2</length><precision>-2</precision></field><select_unspecified>N</select_unspecified></fields>
+    <GUI><xloc>680</xloc><yloc>40</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Write valid orders (Parquet)</name>
+    <type>DuckDBParquetOutput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <filename>${Internal.Entry.Current.Directory}/output/validated/orders</filename>
+    <extension>parquet</extension>
+    <overwrite>Y</overwrite>
+    <create_parent_folder>Y</create_parent_folder>
+    <include_date>N</include_date>
+    <include_time>N</include_time>
+    <specify_date_format>N</specify_date_format>
+    <date_format/>
+    <add_to_result>Y</add_to_result>
+    <compression>ZSTD</compression>
+    <row_group_size/>
+    <memory_limit/>
+    <fields>
+
+    </fields>
+    <GUI><xloc>840</xloc><yloc>40</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Write rejected lines (CSV)</name>
+    <type>TextFileOutput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <separator>,</separator>
+    <enclosure>"</enclosure>
+    <enclosure_forced>N</enclosure_forced>
+    <enclosure_fix_disabled>N</enclosure_fix_disabled>
+    <header>Y</header>
+    <footer>N</footer>
+    <format>UNIX</format>
+    <compression>None</compression>
+    <encoding>UTF-8</encoding>
+    <endedLine/>
+    <fileNameInField>N</fileNameInField>
+    <fileNameField/>
+    <create_parent_folder>Y</create_parent_folder>
+    <file>
+      <name>${Internal.Entry.Current.Directory}/output/rejected_order_lines</name>
+      <is_command>N</is_command>
+      <servlet_output>N</servlet_output>
+      <do_not_open_new_file_init>N</do_not_open_new_file_init>
+      <extention>csv</extention>
+      <append>N</append>
+      <split>N</split>
+      <haspartno>N</haspartno>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <SpecifyFormat>N</SpecifyFormat>
+      <date_time_format/>
+      <add_to_result_filenames>Y</add_to_result_filenames>
+      <pad>N</pad>
+      <fast_dump>N</fast_dump>
+      <splitevery>0</splitevery>
+    </file>
+    <fields>
+      <field><name>order_id</name><type>Integer</type><format>0</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>reject_reason</name><type>String</type><format/><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>customer_id</name><type>Integer</type><format>0</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>sku</name><type>String</type><format/><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>quantity</name><type>Integer</type><format>0</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>unit_price</name><type>BigNumber</type><format>0.00</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>status</name><type>String</type><format/><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>source_file</name><type>String</type><format/><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+    </fields>
+    <GUI><xloc>680</xloc><yloc>200</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Count rejections per reason</name>
+    <type>SortRows</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <directory>%%java.io.tmpdir%%</directory>
+    <prefix>out</prefix>
+    <sort_size>1000000</sort_size>
+    <free_memory/>
+    <compress>N</compress>
+    <compress_variable/>
+    <unique_rows>N</unique_rows>
+    <fields><field><name>reject_reason</name><ascending>Y</ascending><case_sensitive>N</case_sensitive><collator_enabled>N</collator_enabled><collator_strength>0</collator_strength><presorted>N</presorted></field></fields>
+    <GUI><xloc>840</xloc><yloc>200</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Rejections per reason</name>
+    <type>GroupBy</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <all_rows>N</all_rows>
+    <ignore_aggregate>N</ignore_aggregate>
+    <field_ignore/>
+    <directory>%%java.io.tmpdir%%</directory>
+    <prefix>grp</prefix>
+    <add_linenr>N</add_linenr>
+    <linenr_fieldname/>
+    <give_back_row>N</give_back_row>
+    <group><field><name>reject_reason</name></field></group>
+    <fields><field><aggregate>rejected_lines</aggregate><subject>order_id</subject><type>COUNT_ALL</type><valuefield/></field></fields>
+    <GUI><xloc>1000</xloc><yloc>200</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Log rejection summary</name>
+    <type>WriteToLog</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <loglevel>log_level_basic</loglevel>
+    <displayHeader>Y</displayHeader>
+    <limitRows>N</limitRows>
+    <limitRowsNumber>0</limitRowsNumber>
+    <logmessage/>
+    <fields><field><name>reject_reason</name></field><field><name>rejected_lines</name></field></fields>
+    <GUI><xloc>1160</xloc><yloc>200</yloc><draw>Y</draw></GUI>
+  </step>
+</transformation>

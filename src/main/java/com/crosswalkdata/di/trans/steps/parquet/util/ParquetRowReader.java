@@ -11,11 +11,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -40,8 +38,13 @@ public final class ParquetRowReader implements AutoCloseable {
     }
   }
 
-  private enum Read { STRING, LONG, DOUBLE, DECIMAL, DECIMAL_FROM_TEXT, BOOLEAN, INSTANT, BYTES, BYTES_FROM_TEXT,
-    CONVERT_TEXT }
+  /**
+   * How a column is read. Date/time values are always fetched as epoch microseconds and converted here: DuckDB
+   * 2.0.1's JDBC driver converts TIMESTAMP WITH TIME ZONE with a wrong offset just after a daylight-saving change in
+   * the JVM time zone, so its own date/time conversion is not used.
+   */
+  private enum Read { STRING, LONG, DOUBLE, DECIMAL, DECIMAL_FROM_TEXT, BOOLEAN, UTC_MICROS, WALL_CLOCK_MICROS, BYTES,
+    BYTES_FROM_TEXT, CONVERT_TEXT }
 
   static final String FILENAME_COLUMN = "__pdi_source_file";
 
@@ -163,13 +166,20 @@ public final class ParquetRowReader implements AutoCloseable {
         boolean v = rows.getBoolean( column );
         return rows.wasNull() ? null : v;
       }
-      case INSTANT: {
-        Instant instant = instant( rows.getObject( column ) );
-        if ( instant == null ) {
+      case UTC_MICROS: {
+        long micros = rows.getLong( column );
+        return rows.wasNull() ? null : temporal( i, epochMicros( micros ) );
+      }
+      case WALL_CLOCK_MICROS: {
+        // TIMESTAMP without time zone (and DATE) is a wall-clock value; PDI interprets it in the JVM time zone, as it
+        // does for database timestamps. epoch_us() of a wall-clock value encodes that wall-clock time as if in UTC.
+        long micros = rows.getLong( column );
+        if ( rows.wasNull() ) {
           return null;
         }
-        return fields[ i ].target.getType() == ValueMetaInterface.TYPE_TIMESTAMP
-          ? java.sql.Timestamp.from( instant ) : new java.util.Date( instant.toEpochMilli() );
+        Instant asUtc = epochMicros( micros );
+        LocalDateTime wallClock = LocalDateTime.ofEpochSecond( asUtc.getEpochSecond(), asUtc.getNano(), ZoneOffset.UTC );
+        return temporal( i, wallClock.atZone( zone ).toInstant() );
       }
       case BYTES:
         return rows.getBytes( column );
@@ -185,38 +195,13 @@ public final class ParquetRowReader implements AutoCloseable {
     }
   }
 
-  /** Converts whatever the driver returns for a date/time column to an instant. */
-  private Instant instant( Object value ) {
-    if ( value == null ) {
-      return null;
-    }
-    if ( value instanceof OffsetDateTime ) {
-      return ( (OffsetDateTime) value ).toInstant();
-    }
-    if ( value instanceof ZonedDateTime ) {
-      return ( (ZonedDateTime) value ).toInstant();
-    }
-    if ( value instanceof Instant ) {
-      return (Instant) value;
-    }
-    if ( value instanceof LocalDateTime ) {
-      // TIMESTAMP without time zone is a wall-clock value; PDI interprets it in the JVM time zone, as it does for
-      // database timestamps.
-      return ( (LocalDateTime) value ).atZone( zone ).toInstant();
-    }
-    if ( value instanceof LocalDate ) {
-      return ( (LocalDate) value ).atStartOfDay( zone ).toInstant();
-    }
-    if ( value instanceof java.sql.Timestamp ) {
-      return ( (java.sql.Timestamp) value ).toInstant();
-    }
-    if ( value instanceof java.sql.Date ) {
-      return ( (java.sql.Date) value ).toLocalDate().atStartOfDay( zone ).toInstant();
-    }
-    if ( value instanceof java.util.Date ) {
-      return ( (java.util.Date) value ).toInstant();
-    }
-    throw new IllegalStateException( "Unexpected date/time value from DuckDB: " + value.getClass().getName() );
+  private Object temporal( int field, Instant instant ) {
+    return fields[ field ].target.getType() == ValueMetaInterface.TYPE_TIMESTAMP
+      ? java.sql.Timestamp.from( instant ) : new java.util.Date( instant.toEpochMilli() );
+  }
+
+  private static Instant epochMicros( long micros ) {
+    return Instant.ofEpochSecond( Math.floorDiv( micros, 1_000_000L ), Math.floorMod( micros, 1_000_000L ) * 1_000L );
   }
 
   /** Chooses how a column of the given kind becomes a value of the given PDI type. */
@@ -239,8 +224,11 @@ public final class ParquetRowReader implements AutoCloseable {
         return kind == ParquetTypes.Kind.BOOLEAN || numeric ? Read.BOOLEAN : Read.CONVERT_TEXT;
       case ValueMetaInterface.TYPE_DATE:
       case ValueMetaInterface.TYPE_TIMESTAMP:
+        if ( kind == ParquetTypes.Kind.TIMESTAMP_TZ ) {
+          return Read.UTC_MICROS;
+        }
         return kind == ParquetTypes.Kind.DATE || kind == ParquetTypes.Kind.TIMESTAMP
-          || kind == ParquetTypes.Kind.TIMESTAMP_TZ ? Read.INSTANT : Read.CONVERT_TEXT;
+          ? Read.WALL_CLOCK_MICROS : Read.CONVERT_TEXT;
       case ValueMetaInterface.TYPE_BINARY:
         return kind == ParquetTypes.Kind.BINARY ? Read.BYTES : Read.BYTES_FROM_TEXT;
       default:
@@ -257,8 +245,11 @@ public final class ParquetRowReader implements AutoCloseable {
         return "CAST(" + column + " AS DOUBLE)";
       case BOOLEAN:
         return kind == ParquetTypes.Kind.BOOLEAN ? column : "CAST(" + column + " AS BOOLEAN)";
+      case UTC_MICROS:
+        return "epoch_us(" + column + ")";
+      case WALL_CLOCK_MICROS:
+        return kind == ParquetTypes.Kind.DATE ? "epoch_us(CAST(" + column + " AS TIMESTAMP))" : "epoch_us(" + column + ")";
       case DECIMAL:
-      case INSTANT:
       case BYTES:
         return column;
       case STRING:
