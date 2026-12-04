@@ -13,6 +13,13 @@
       <outputDirectory>parquet-plugin</outputDirectory>
     </file>
   </files>
+  <fileSets>
+    <!-- signed DuckDB extensions for offline Delta Lake / Iceberg reading -->
+    <fileSet>
+      <directory>${project.build.directory}/duckdb_extensions</directory>
+      <outputDirectory>parquet-plugin/duckdb_extensions</outputDirectory>
+    </fileSet>
+  </fileSets>
   <dependencySets>
     <dependencySet>
       <outputDirectory>parquet-plugin/lib</outputDirectory>

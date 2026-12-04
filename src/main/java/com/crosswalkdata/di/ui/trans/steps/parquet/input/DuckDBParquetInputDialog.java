@@ -4,11 +4,13 @@ import com.crosswalkdata.di.trans.steps.parquet.input.DuckDBParquetInputField;
 import com.crosswalkdata.di.trans.steps.parquet.input.DuckDBParquetInputMeta;
 
 import com.crosswalkdata.di.trans.steps.parquet.util.DuckDB;
+import com.crosswalkdata.di.trans.steps.parquet.util.LakeTables;
 import com.crosswalkdata.di.trans.steps.parquet.util.ParquetColumn;
 import com.crosswalkdata.di.trans.steps.parquet.util.ParquetSources;
 import com.crosswalkdata.di.trans.steps.parquet.util.ParquetTypes;
 import com.crosswalkdata.di.ui.trans.steps.parquet.util.FormRows;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.CCombo;
 import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.ShellAdapter;
 import org.eclipse.swt.events.ShellEvent;
@@ -57,6 +59,7 @@ public class DuckDBParquetInputDialog extends BaseStepDialog implements StepDial
   private final DuckDBParquetInputMeta input;
 
   private TableView wFiles;
+  private CCombo wFormat;
   private Button wUnionByName;
   private Button wHivePartitioning;
   private Button wAllowMissing;
@@ -141,6 +144,10 @@ public class DuckDBParquetInputDialog extends BaseStepDialog implements StepDial
 
     // Options
     rows = new FormRows( shell, props, wFiles );
+    wFormat = rows.row( msg( "DuckDBParquetInputDialog.Format.Label" ), new CCombo( shell, SWT.BORDER | SWT.READ_ONLY ) );
+    wFormat.setItems( new String[] { "PARQUET", "DELTA", "ICEBERG" } );
+    wFormat.setToolTipText( msg( "DuckDBParquetInputDialog.Format.Tooltip" ) );
+    wFormat.addModifyListener( lsMod );
     wUnionByName = rows.check( msg( "DuckDBParquetInputDialog.UnionByName.Label" ) );
     wUnionByName.setToolTipText( msg( "DuckDBParquetInputDialog.UnionByName.Tooltip" ) );
     wHivePartitioning = rows.check( msg( "DuckDBParquetInputDialog.HivePartitioning.Label" ) );
@@ -233,6 +240,7 @@ public class DuckDBParquetInputDialog extends BaseStepDialog implements StepDial
     wFiles.setRowNums();
     wFiles.optWidth( true );
 
+    wFormat.setText( Const.NVL( input.getTableFormat(), "PARQUET" ) );
     wUnionByName.setSelection( input.isUnionByName() );
     wHivePartitioning.setSelection( input.isHivePartitioning() );
     wAllowMissing.setSelection( input.isAllowMissingFiles() );
@@ -260,6 +268,7 @@ public class DuckDBParquetInputDialog extends BaseStepDialog implements StepDial
       files.add( wFiles.getNonEmpty( i ).getText( 1 ) );
     }
     meta.setFileNames( files.toArray( new String[ 0 ] ) );
+    meta.setTableFormat( wFormat.getText() );
     meta.setUnionByName( wUnionByName.getSelection() );
     meta.setHivePartitioning( wHivePartitioning.getSelection() );
     meta.setAllowMissingFiles( wAllowMissing.getSelection() );
@@ -319,9 +328,15 @@ public class DuckDBParquetInputDialog extends BaseStepDialog implements StepDial
     getInfo( meta );
     List<ParquetColumn> columns;
     try ( Connection duckDb = DuckDB.open( null, transMeta.environmentSubstitute( meta.getMemoryLimit() ) );
-          ParquetSources sources = ParquetSources.resolve( meta.getFileNames(), transMeta, duckDb, false,
+          ParquetSources sources = ParquetSources.resolve( isLake( meta ) ? new String[ 0 ] : meta.getFileNames(), transMeta, duckDb, false,
             new LogChannel( msg( "DuckDBParquetInput.Name" ) ) ) ) {
-      columns = ParquetColumn.describe( duckDb, sources.paths(), meta.isUnionByName(), meta.isHivePartitioning() );
+      LakeTables.Format format = LakeTables.format( meta.getTableFormat() );
+      if ( format != null && format != LakeTables.Format.PARQUET ) {
+        columns = ParquetColumn.describeQuery( duckDb, "SELECT * FROM "
+          + LakeTables.relation( format, meta.getFileNames(), transMeta, null ) );
+      } else {
+        columns = ParquetColumn.describe( duckDb, sources.paths(), meta.isUnionByName(), meta.isHivePartitioning() );
+      }
     } catch ( Exception e ) {
       new ErrorDialog( shell, msg( "DuckDBParquetInputDialog.GetFields.Error.Title" ),
         msg( "DuckDBParquetInputDialog.GetFields.Error.Message" ), e );
@@ -347,6 +362,11 @@ public class DuckDBParquetInputDialog extends BaseStepDialog implements StepDial
     wFields.setRowNums();
     wFields.optWidth( true );
     input.setChanged();
+  }
+
+  private static boolean isLake( DuckDBParquetInputMeta meta ) {
+    LakeTables.Format f = LakeTables.format( meta.getTableFormat() );
+    return f == LakeTables.Format.DELTA || f == LakeTables.Format.ICEBERG;
   }
 
   private void preview() {

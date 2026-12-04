@@ -17,6 +17,14 @@
     <!-- Kettle is provided by the PDI installation; the step API used here is stable across 9.4 - 11.x. -->
     <pdi.version>10.2.0.7-399</pdi.version>
     <duckdb.version>2.0.1.0</duckdb.version>
+    <!-- DuckDB extensions bundled for offline Delta Lake / Iceberg reading (must match the engine version above) -->
+    <duckdb.engine.version>v2.0.1</duckdb.engine.version>
+    <duckdb.extensions.skip>false</duckdb.extensions.skip>
+    <!-- set any of these to false to build a smaller plugin for the platforms you deploy to -->
+    <duckdb.platform.osx_arm64>true</duckdb.platform.osx_arm64>
+    <duckdb.platform.linux_amd64>true</duckdb.platform.linux_amd64>
+    <duckdb.platform.linux_arm64>true</duckdb.platform.linux_arm64>
+    <duckdb.platform.windows_amd64>true</duckdb.platform.windows_amd64>
     <swt.version>3.135.0</swt.version>
     <junit.version>4.13.2</junit.version>
   </properties>
@@ -93,6 +101,49 @@
       <plugin>
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.5.4</version>
+      </plugin>
+      <!-- Download (once, cached in .duckdb-extension-cache) and unpack the signed DuckDB extensions for every
+           supported platform into target/duckdb_extensions/<version>/<platform>/, the layout DuckDB expects. -->
+      <plugin>
+        <artifactId>maven-antrun-plugin</artifactId>
+        <version>3.1.0</version>
+        <executions>
+          <execution>
+            <id>duckdb-extensions</id>
+            <phase>generate-resources</phase>
+            <goals><goal>run</goal></goals>
+            <configuration>
+              <skip>${duckdb.extensions.skip}</skip>
+              <target xmlns:if="ant:if">
+                <macrodef name="ext">
+                  <attribute name="platform"/>
+                  <attribute name="name"/>
+                  <sequential>
+                    <mkdir dir="${project.basedir}/.duckdb-extension-cache/${duckdb.engine.version}/@{platform}"/>
+                    <get src="https://extensions.duckdb.org/${duckdb.engine.version}/@{platform}/@{name}.duckdb_extension.gz"
+                         dest="${project.basedir}/.duckdb-extension-cache/${duckdb.engine.version}/@{platform}/@{name}.duckdb_extension.gz"
+                         skipexisting="true"/>
+                    <mkdir dir="${project.build.directory}/duckdb_extensions/${duckdb.engine.version}/@{platform}"/>
+                    <gunzip src="${project.basedir}/.duckdb-extension-cache/${duckdb.engine.version}/@{platform}/@{name}.duckdb_extension.gz"
+                            dest="${project.build.directory}/duckdb_extensions/${duckdb.engine.version}/@{platform}/@{name}.duckdb_extension"/>
+                  </sequential>
+                </macrodef>
+                <macrodef name="platform">
+                  <attribute name="name"/>
+                  <sequential>
+                    <ext platform="@{name}" name="delta"/>
+                    <ext platform="@{name}" name="iceberg"/>
+                    <ext platform="@{name}" name="avro"/>
+                  </sequential>
+                </macrodef>
+                <platform name="osx_arm64" if:true="${duckdb.platform.osx_arm64}"/>
+                <platform name="linux_amd64" if:true="${duckdb.platform.linux_amd64}"/>
+                <platform name="linux_arm64" if:true="${duckdb.platform.linux_arm64}"/>
+                <platform name="windows_amd64" if:true="${duckdb.platform.windows_amd64}"/>
+              </target>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
       <plugin>
         <artifactId>maven-assembly-plugin</artifactId>

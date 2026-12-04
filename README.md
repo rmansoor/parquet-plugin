@@ -89,6 +89,24 @@ a truncated file. Non-local VFS destinations are written locally first and then 
 rows, an empty file with the expected columns is written. A step running in several copies writes one
 file per copy (`name_<copy>.parquet`).
 
+## Delta Lake and Apache Iceberg (offline)
+
+Parquet Input has a **Table format** setting: `PARQUET` (files, folders, wildcards), `DELTA` (Delta Lake table
+folders, latest version) or `ICEBERG` (table folders or `*.metadata.json` files). Several tables are combined by
+column name. In the DuckDB SQL step, `delta_scan('…')` and `iceberg_scan('…')` work directly.
+
+They are read with DuckDB's signed `delta`, `iceberg` and `avro` extensions, **bundled in the plugin**
+(`duckdb_extensions/`), so no internet access is needed and DuckDB never downloads code at run time. The build
+downloads them once from `extensions.duckdb.org` into `.duckdb-extension-cache/`. Iceberg tables without a
+`version-hint.text` (written through a catalog) use the highest-numbered metadata file; moved tables work.
+Tables must be on local or mounted storage. Reading only; writing Delta/Iceberg is not supported.
+
+All four platforms are bundled by default (about 550 MB unpacked). Build for just your servers to keep the plugin
+small, for example `mvn package -Dduckdb.platform.osx_arm64=false -Dduckdb.platform.windows_amd64=false
+-Dduckdb.platform.linux_arm64=false` for Linux x64 only, or `-Dduckdb.extensions.skip=true` for none.
+
+`samples/data/lake/` holds a two-version Delta table and an Iceberg table (`generate-lake-tables.py` recreates them).
+
 ## DuckDB SQL
 
 A **DuckDB SQL** step (Transform category) runs a SQL query in the same embedded DuckDB engine:

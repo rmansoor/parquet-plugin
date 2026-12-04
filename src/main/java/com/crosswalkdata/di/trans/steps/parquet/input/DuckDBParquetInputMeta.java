@@ -76,6 +76,10 @@ public class DuckDBParquetInputMeta extends BaseStepMeta implements StepMetaInte
   @Injection( name = "MEMORY_LIMIT" )
   private String memoryLimit;
 
+  /** PARQUET (files, folders, wildcards), DELTA or ICEBERG (table folders). */
+  @Injection( name = "TABLE_FORMAT" )
+  private String tableFormat = "PARQUET";
+
   @Override
   public void setDefault() {
     fileNames = new String[ 0 ];
@@ -87,6 +91,7 @@ public class DuckDBParquetInputMeta extends BaseStepMeta implements StepMetaInte
     filenameField = "filename";
     rowLimit = null;
     memoryLimit = null;
+    tableFormat = "PARQUET";
   }
 
   @Override
@@ -155,6 +160,7 @@ public class DuckDBParquetInputMeta extends BaseStepMeta implements StepMetaInte
     xml.append( "    " ).append( XMLHandler.addTagValue( "filename_field", filenameField ) );
     xml.append( "    " ).append( XMLHandler.addTagValue( "row_limit", rowLimit ) );
     xml.append( "    " ).append( XMLHandler.addTagValue( "memory_limit", memoryLimit ) );
+    xml.append( "    " ).append( XMLHandler.addTagValue( "table_format", tableFormat ) );
     xml.append( "    <fields>" ).append( Const.CR );
     for ( DuckDBParquetInputField field : fields ) {
       xml.append( "      <field>" ).append( Const.CR );
@@ -187,6 +193,7 @@ public class DuckDBParquetInputMeta extends BaseStepMeta implements StepMetaInte
       filenameField = XMLHandler.getTagValue( stepnode, "filename_field" );
       rowLimit = XMLHandler.getTagValue( stepnode, "row_limit" );
       memoryLimit = XMLHandler.getTagValue( stepnode, "memory_limit" );
+      tableFormat = Const.NVL( XMLHandler.getTagValue( stepnode, "table_format" ), "PARQUET" );
 
       Node fieldsNode = XMLHandler.getSubNode( stepnode, "fields" );
       int fieldCount = XMLHandler.countNodes( fieldsNode, "field" );
@@ -220,6 +227,7 @@ public class DuckDBParquetInputMeta extends BaseStepMeta implements StepMetaInte
     rep.saveStepAttribute( transformationId, stepId, "filename_field", filenameField );
     rep.saveStepAttribute( transformationId, stepId, "row_limit", rowLimit );
     rep.saveStepAttribute( transformationId, stepId, "memory_limit", memoryLimit );
+    rep.saveStepAttribute( transformationId, stepId, "table_format", tableFormat );
     for ( int i = 0; i < fields.length; i++ ) {
       DuckDBParquetInputField field = fields[ i ];
       rep.saveStepAttribute( transformationId, stepId, i, "field_column", field.getColumn() );
@@ -246,6 +254,7 @@ public class DuckDBParquetInputMeta extends BaseStepMeta implements StepMetaInte
     filenameField = rep.getStepAttributeString( stepId, "filename_field" );
     rowLimit = rep.getStepAttributeString( stepId, "row_limit" );
     memoryLimit = rep.getStepAttributeString( stepId, "memory_limit" );
+    tableFormat = Const.NVL( rep.getStepAttributeString( stepId, "table_format" ), "PARQUET" );
     int fieldCount = rep.countNrStepAttributes( stepId, "field_column" );
     fields = new DuckDBParquetInputField[ fieldCount ];
     for ( int i = 0; i < fieldCount; i++ ) {
@@ -359,6 +368,14 @@ public class DuckDBParquetInputMeta extends BaseStepMeta implements StepMetaInte
 
   public void setRowLimit( String rowLimit ) {
     this.rowLimit = rowLimit;
+  }
+
+  public String getTableFormat() {
+    return tableFormat;
+  }
+
+  public void setTableFormat( String tableFormat ) {
+    this.tableFormat = tableFormat;
   }
 
   public String getMemoryLimit() {

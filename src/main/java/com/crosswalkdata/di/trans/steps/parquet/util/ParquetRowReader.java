@@ -106,6 +106,18 @@ public final class ParquetRowReader implements AutoCloseable {
       "Unable to run the SQL query" );
   }
 
+  /** Reads a table relation (for example {@code delta_scan(...)}) with the same conversions as Parquet files. */
+  public static ParquetRowReader openTable( Connection duckDb, String relation, List<Field> fields, long limit )
+    throws KettleException {
+    List<ParquetColumn> schema;
+    try {
+      schema = ParquetColumn.describeQuery( duckDb, "SELECT * FROM " + relation );
+    } catch ( SQLException e ) {
+      throw new KettleException( e.getMessage(), e );
+    }
+    return openRelation( duckDb, relation, schema, fields, false, null, limit, "Unable to read the table" );
+  }
+
   private static ParquetRowReader openRelation( Connection duckDb, String relation, List<ParquetColumn> schema,
                                                 List<Field> fields, boolean includeFilename, ParquetSources sources,
                                                 long limit, String failure ) throws KettleException {

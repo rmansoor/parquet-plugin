@@ -43,6 +43,11 @@ public final class DuckDB {
       // TIMESTAMP WITH TIME ZONE read into a String field). Date/time values themselves are read as epoch
       // microseconds, see ParquetRowReader.
       statement.execute( "SET TimeZone = 'UTC'" );
+      // Use the signed Delta Lake / Iceberg extensions bundled with the plugin, so they work offline.
+      Path extensions = bundledExtensions();
+      if ( extensions != null ) {
+        statement.execute( "SET extension_directory = " + literal( extensions.toString() ) );
+      }
       if ( tempDirectory != null ) {
         statement.execute( "SET temp_directory = " + literal( tempDirectory.toString() ) );
       }
@@ -54,6 +59,28 @@ public final class DuckDB {
       throw e;
     }
     return connection;
+  }
+
+  /** System property that points to an extension folder instead of the one bundled with the plugin. */
+  public static final String EXTENSIONS_PROPERTY = "crosswalk.duckdb.extensions";
+
+  /**
+   * The folder of bundled DuckDB extensions ({@code <version>/<platform>/<name>.duckdb_extension}), next to the plugin
+   * jar ({@code duckdb_extensions/}) or, in a development build, in {@code target/}. Null when there is none.
+   */
+  public static Path bundledExtensions() {
+    String override = System.getProperty( EXTENSIONS_PROPERTY );
+    if ( override != null && !override.trim().isEmpty() ) {
+      return java.nio.file.Paths.get( override.trim() );
+    }
+    try {
+      Path code = java.nio.file.Paths.get( DuckDB.class.getProtectionDomain().getCodeSource().getLocation().toURI() );
+      Path base = code.getParent(); // plugin folder for the jar; target/ for target/classes
+      Path dir = base == null ? null : base.resolve( "duckdb_extensions" );
+      return dir != null && java.nio.file.Files.isDirectory( dir ) ? dir : null;
+    } catch ( Exception e ) {
+      return null;
+    }
   }
 
   /** Quotes a SQL string literal. */

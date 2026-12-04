@@ -1,6 +1,7 @@
 package com.crosswalkdata.di.trans.steps.parquet.input;
 
 import com.crosswalkdata.di.trans.steps.parquet.util.DuckDB;
+import com.crosswalkdata.di.trans.steps.parquet.util.LakeTables;
 import com.crosswalkdata.di.trans.steps.parquet.util.ParquetRowReader;
 import com.crosswalkdata.di.trans.steps.parquet.util.ParquetSources;
 import org.pentaho.di.core.Const;
@@ -67,6 +68,20 @@ public class DuckDBParquetInput extends BaseStep implements StepInterface {
       data.duckDb = DuckDB.open( null, environmentSubstitute( meta.getMemoryLimit() ) );
     } catch ( SQLException e ) {
       throw new KettleException( "Unable to start the embedded DuckDB engine: " + e.getMessage(), e );
+    }
+    LakeTables.Format format = LakeTables.format( environmentSubstitute( meta.getTableFormat() ) );
+    if ( format == null ) {
+      throw new KettleException( "Unknown table format '" + meta.getTableFormat() + "'; use PARQUET, DELTA or ICEBERG" );
+    }
+    if ( format != LakeTables.Format.PARQUET ) {
+      long tableLimit = Const.toLong( environmentSubstitute( meta.getRowLimit() ), 0L );
+      String relation = LakeTables.relation( format, meta.getFileNames(), this, log );
+      try {
+        data.reader = ParquetRowReader.openTable( data.duckDb, relation, meta.readerFields( getStepname() ), tableLimit );
+      } catch ( KettleException e ) {
+        throw LakeTables.explain( format, e );
+      }
+      return true;
     }
     data.sources = ParquetSources.resolve( meta.getFileNames(), this, data.duckDb, meta.isAllowMissingFiles(), log );
     if ( data.sources.isEmpty() ) {

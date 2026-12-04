@@ -5,3 +5,4 @@ target/
 samples/out/
 logs/
 samples/output/
+.duckdb-extension-cache/
