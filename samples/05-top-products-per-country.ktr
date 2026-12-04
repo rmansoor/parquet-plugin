@@ -82,7 +82,7 @@ ORDER BY country_code, rank</sql>
       <name>${Internal.Entry.Current.Directory}/output/top_products_per_country</name>
       <is_command>N</is_command>
       <servlet_output>N</servlet_output>
-      <do_not_open_new_file_init>N</do_not_open_new_file_init>
+      <do_not_open_new_file_init>Y</do_not_open_new_file_init>
       <extention>csv</extention>
       <append>N</append>
       <split>N</split>
