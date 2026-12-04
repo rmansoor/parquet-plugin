@@ -4,6 +4,7 @@ import com.crosswalkdata.di.trans.steps.duckdbsql.DuckDBSqlMeta;
 import com.crosswalkdata.di.trans.steps.duckdbsql.builder.QueryModel;
 import com.crosswalkdata.di.trans.steps.duckdbsql.builder.QueryModelXml;
 import com.crosswalkdata.di.trans.steps.parquet.input.DuckDBParquetInputField;
+import com.crosswalkdata.di.trans.steps.parquet.util.PluginLicense;
 import com.crosswalkdata.di.ui.trans.steps.parquet.util.FormRows;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.ModifyListener;
@@ -289,6 +290,8 @@ public class DuckDBSqlDialog extends BaseStepDialog implements StepDialogInterfa
     getInfo( meta );
     meta.setFields( null );
     try {
+      // Describing the query reads files with the plugin, so it needs the license like running the step.
+      PluginLicense.require( wStepname.getText() );
       showFields( meta.effectiveFields( transMeta.getPrevStepFields( stepname ), transMeta ) );
       input.setChanged();
     } catch ( Exception e ) {

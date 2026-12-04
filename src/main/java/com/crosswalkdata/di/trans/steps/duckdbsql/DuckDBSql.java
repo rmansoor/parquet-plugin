@@ -4,6 +4,7 @@ import com.crosswalkdata.di.trans.steps.parquet.input.DuckDBParquetInputField;
 import com.crosswalkdata.di.trans.steps.parquet.util.DuckDB;
 import com.crosswalkdata.di.trans.steps.parquet.util.ParquetRowReader;
 import com.crosswalkdata.di.trans.steps.parquet.util.ParquetRowWriter;
+import com.crosswalkdata.di.trans.steps.parquet.util.PluginLicense;
 import org.pentaho.di.core.exception.KettleException;
 import org.pentaho.di.core.row.RowDataUtil;
 import org.pentaho.di.core.row.RowMeta;
@@ -40,6 +41,14 @@ public class DuckDBSql extends BaseStep implements StepInterface {
   public boolean init( StepMetaInterface smi, StepDataInterface sdi ) {
     meta = (DuckDBSqlMeta) smi;
     data = (DuckDBSqlData) sdi;
+    // License gate first: no DuckDB engine, file access or other side effect happens before it allows the run.
+    try {
+      PluginLicense.require( getStepname() );
+    } catch ( KettleException denied ) {
+      logError( denied.getMessage() );
+      setErrors( 1 );
+      return false;
+    }
     if ( !super.init( smi, sdi ) ) {
       return false;
     }

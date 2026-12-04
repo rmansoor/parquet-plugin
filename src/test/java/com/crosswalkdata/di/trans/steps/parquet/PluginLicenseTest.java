@@ -117,6 +117,21 @@ public class PluginLicenseTest {
   }
 
   @Test
+  public void deniedSqlStepFailsBeforeOpeningDuckDB() {
+    PluginLicenseTestSupport.deny( "Plugin not purchased" );
+    com.crosswalkdata.di.trans.steps.duckdbsql.DuckDBSqlMeta meta = new com.crosswalkdata.di.trans.steps.duckdbsql.DuckDBSqlMeta();
+    meta.setDefault();
+    TransMeta transMeta = new TransMeta();
+    StepMeta stepMeta = new StepMeta( "DuckDB SQL", meta );
+    transMeta.addStep( stepMeta );
+    com.crosswalkdata.di.trans.steps.duckdbsql.DuckDBSqlData data = new com.crosswalkdata.di.trans.steps.duckdbsql.DuckDBSqlData();
+    com.crosswalkdata.di.trans.steps.duckdbsql.DuckDBSql step =
+      new com.crosswalkdata.di.trans.steps.duckdbsql.DuckDBSql( stepMeta, data, 0, transMeta, new Trans( transMeta ) );
+    assertFalse( step.init( meta, data ) );
+    assertEquals( 1, step.getErrors() );
+  }
+
+  @Test
   public void allowedOutputStepInitializes() {
     PluginLicenseTestSupport.allow();
     DuckDBParquetOutputMeta meta = new DuckDBParquetOutputMeta();
