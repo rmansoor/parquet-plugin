@@ -25,11 +25,21 @@
     <duckdb.platform.linux_amd64>true</duckdb.platform.linux_amd64>
     <duckdb.platform.linux_arm64>true</duckdb.platform.linux_arm64>
     <duckdb.platform.windows_amd64>true</duckdb.platform.windows_amd64>
+    <!-- The shared plugin-licensing runtime supplied by PDI. Pilot: built from pentaho-kettle PR #153
+         (feat/plugin-entitlements @ 9280674b0d). Replace with the approved released version before shipping. -->
+    <kettle-license.version>9.4.0.0-9280674b0d</kettle-license.version>
     <swt.version>3.135.0</swt.version>
     <junit.version>4.13.2</junit.version>
   </properties>
 
   <repositories>
+    <!-- Pilot only: the PDI plugin-licensing runtime from pentaho-kettle PR #153, vendored as the license portal does.
+         Compile-time only (provided scope); it is never packaged into the plugin zip. -->
+    <repository>
+      <id>vendor</id>
+      <url>file://${project.basedir}/vendor/m2</url>
+      <snapshots><enabled>false</enabled></snapshots>
+    </repository>
     <repository>
       <id>pentaho-public</id>
       <url>https://one.hitachivantara.com/artifactory/maven</url>
@@ -47,6 +57,13 @@
       <groupId>pentaho-kettle</groupId>
       <artifactId>kettle-core</artifactId>
       <version>${pdi.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <!-- provided: PDI must supply the licensing runtime; bundling a copy would let a plugin shadow the host's. -->
+    <dependency>
+      <groupId>pentaho-kettle</groupId>
+      <artifactId>kettle-license</artifactId>
+      <version>${kettle-license.version}</version>
       <scope>provided</scope>
     </dependency>
     <dependency>

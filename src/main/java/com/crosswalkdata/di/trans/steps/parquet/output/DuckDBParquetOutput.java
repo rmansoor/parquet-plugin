@@ -2,6 +2,7 @@ package com.crosswalkdata.di.trans.steps.parquet.output;
 
 import org.apache.commons.vfs2.FileObject;
 import com.crosswalkdata.di.trans.steps.parquet.util.ParquetRowWriter;
+import com.crosswalkdata.di.trans.steps.parquet.util.PluginLicense;
 import org.pentaho.di.core.Const;
 import org.pentaho.di.core.ResultFile;
 import org.pentaho.di.core.exception.KettleException;
@@ -47,6 +48,14 @@ public class DuckDBParquetOutput extends BaseStep implements StepInterface {
   public boolean init( StepMetaInterface smi, StepDataInterface sdi ) {
     meta = (DuckDBParquetOutputMeta) smi;
     data = (DuckDBParquetOutputData) sdi;
+    // License gate first: no DuckDB engine, file access or other side effect happens before it allows the run.
+    try {
+      PluginLicense.require( getStepname() );
+    } catch ( KettleException denied ) {
+      logError( denied.getMessage() );
+      setErrors( 1 );
+      return false;
+    }
     if ( !super.init( smi, sdi ) ) {
       return false;
     }
