@@ -39,6 +39,27 @@ public final class ParquetColumn {
     return columns;
   }
 
+  /** The result columns of a query, without running it. */
+  public static List<ParquetColumn> describeQuery( Connection duckDb, String sql ) throws SQLException {
+    List<ParquetColumn> columns = new ArrayList<>();
+    try ( Statement statement = duckDb.createStatement();
+          ResultSet rs = statement.executeQuery( "DESCRIBE " + stripTerminator( sql ) ) ) {
+      while ( rs.next() ) {
+        columns.add( new ParquetColumn( rs.getString( "column_name" ), rs.getString( "column_type" ) ) );
+      }
+    }
+    return columns;
+  }
+
+  /** Removes trailing semicolons and whitespace, so a query can be embedded as a subquery. */
+  public static String stripTerminator( String sql ) {
+    String s = sql == null ? "" : sql.trim();
+    while ( s.endsWith( ";" ) ) {
+      s = s.substring( 0, s.length() - 1 ).trim();
+    }
+    return s;
+  }
+
   /** The {@code read_parquet(...)} table function call for the given options. */
   static String readParquet( List<String> paths, boolean unionByName, boolean hivePartitioning,
                              String filenameColumn ) {

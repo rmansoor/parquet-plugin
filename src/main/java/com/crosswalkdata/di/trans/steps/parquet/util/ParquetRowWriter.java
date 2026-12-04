@@ -72,17 +72,59 @@ public final class ParquetRowWriter implements AutoCloseable {
 
   private final Path tempDirectory;
   private final Connection connection;
+  private final boolean ownsConnection;
+  private final String table;
   private final DuckDBAppender appender;
   private final Column[] columns;
   private final ZoneId zone = ZoneId.systemDefault();
   private long rowCount;
   private boolean appenderClosed;
 
-  private ParquetRowWriter( Path tempDirectory, Connection connection, DuckDBAppender appender, Column[] columns ) {
+  private ParquetRowWriter( Path tempDirectory, Connection connection, boolean ownsConnection, String table,
+                            DuckDBAppender appender, Column[] columns ) {
     this.tempDirectory = tempDirectory;
     this.connection = connection;
+    this.ownsConnection = ownsConnection;
+    this.table = table;
     this.appender = appender;
     this.columns = columns;
+  }
+
+  /**
+   * Creates {@code table} in a connection the caller owns and appends rows to it, for example to make incoming rows
+   * queryable with SQL. Call {@link #endLoad()} before querying the table; {@link #close()} leaves the connection
+   * open.
+   */
+  public static ParquetRowWriter loadInto( Connection connection, String table, List<Column> columns )
+    throws KettleException {
+    validate( columns );
+    try {
+      return new ParquetRowWriter( null, connection, false, table, createTable( connection, table, columns ),
+        columns.toArray( new Column[ 0 ] ) );
+    } catch ( SQLException e ) {
+      throw new KettleException( "Unable to create table " + table + ": " + e.getMessage(), e );
+    }
+  }
+
+  /** Finishes appending; the rows are then visible to queries on the same connection. */
+  public void endLoad() throws KettleException {
+    try {
+      closeAppender();
+    } catch ( SQLException e ) {
+      throw new KettleException( "Unable to finish loading table " + table + ": " + e.getMessage(), e );
+    }
+  }
+
+  private static DuckDBAppender createTable( Connection connection, String table, List<Column> columns )
+    throws SQLException {
+    List<String> ddl = new ArrayList<>();
+    for ( Column column : columns ) {
+      ddl.add( column.ddl() );
+    }
+    try ( Statement statement = connection.createStatement() ) {
+      statement.execute( "CREATE TABLE " + DuckDB.identifier( table ) + " (" + String.join( ", ", ddl ) + ")" );
+    }
+    return connection.unwrap( DuckDBConnection.class ).createAppender( "main", table );
   }
 
   /** Creates the staging table for the given columns. */
@@ -93,15 +135,8 @@ public final class ParquetRowWriter implements AutoCloseable {
     try {
       temp = Files.createTempDirectory( "parquet-plugin-out-" );
       connection = DuckDB.open( temp, memoryLimit );
-      List<String> ddl = new ArrayList<>();
-      for ( Column column : columns ) {
-        ddl.add( column.ddl() );
-      }
-      try ( Statement statement = connection.createStatement() ) {
-        statement.execute( "CREATE TABLE " + TABLE + " (" + String.join( ", ", ddl ) + ")" );
-      }
-      DuckDBAppender appender = connection.unwrap( DuckDBConnection.class ).createAppender( "main", TABLE );
-      return new ParquetRowWriter( temp, connection, appender, columns.toArray( new Column[ 0 ] ) );
+      DuckDBAppender appender = createTable( connection, TABLE, columns );
+      return new ParquetRowWriter( temp, connection, true, TABLE, appender, columns.toArray( new Column[ 0 ] ) );
     } catch ( IOException | SQLException e ) {
       closeQuietly( connection );
       deleteTree( temp );
@@ -140,7 +175,7 @@ public final class ParquetRowWriter implements AutoCloseable {
   public void finish( Path target, String compression, long rowGroupSize ) throws KettleException {
     try {
       closeAppender();
-      StringBuilder sql = new StringBuilder( "COPY " ).append( TABLE ).append( " TO " )
+      StringBuilder sql = new StringBuilder( "COPY " ).append( DuckDB.identifier( table ) ).append( " TO " )
         .append( DuckDB.literal( target.toString() ) ).append( " (FORMAT PARQUET, COMPRESSION " )
         .append( DuckDB.literal( compression( compression ) ) );
       if ( rowGroupSize > 0 ) {
@@ -162,8 +197,10 @@ public final class ParquetRowWriter implements AutoCloseable {
     } catch ( SQLException ignored ) {
       // the connection close below releases it
     }
-    closeQuietly( connection );
-    deleteTree( tempDirectory );
+    if ( ownsConnection ) {
+      closeQuietly( connection );
+      deleteTree( tempDirectory );
+    }
   }
 
   private void closeAppender() throws SQLException {

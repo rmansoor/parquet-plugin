@@ -77,9 +77,39 @@ public final class ParquetRowReader implements AutoCloseable {
   public static ParquetRowReader open( Connection duckDb, ParquetSources sources, List<Field> fields,
                                        boolean unionByName, boolean hivePartitioning, boolean includeFilename,
                                        long limit ) throws KettleException {
+    List<ParquetColumn> schema;
     try {
-      List<ParquetColumn> schema =
-        ParquetColumn.describe( duckDb, sources.paths(), unionByName, hivePartitioning );
+      schema = ParquetColumn.describe( duckDb, sources.paths(), unionByName, hivePartitioning );
+    } catch ( SQLException e ) {
+      throw new KettleException( "Unable to read the Parquet files: " + e.getMessage(), e );
+    }
+    String relation = ParquetColumn.readParquet( sources.paths(), unionByName, hivePartitioning,
+      includeFilename ? FILENAME_COLUMN : null );
+    return openRelation( duckDb, relation, schema, fields, includeFilename, sources, limit,
+      "Unable to read the Parquet files" );
+  }
+
+  /**
+   * Runs a SQL query and reads its result as PDI rows, converting each column the same way as Parquet columns.
+   *
+   * @param sql a single SELECT (or WITH ... SELECT) statement
+   */
+  public static ParquetRowReader openQuery( Connection duckDb, String sql, List<Field> fields ) throws KettleException {
+    String query = ParquetColumn.stripTerminator( sql );
+    List<ParquetColumn> schema;
+    try {
+      schema = ParquetColumn.describeQuery( duckDb, query );
+    } catch ( SQLException e ) {
+      throw new KettleException( "The SQL query is not valid: " + e.getMessage(), e );
+    }
+    return openRelation( duckDb, "(" + query + ") AS pdi_query", schema, fields, false, null, 0,
+      "Unable to run the SQL query" );
+  }
+
+  private static ParquetRowReader openRelation( Connection duckDb, String relation, List<ParquetColumn> schema,
+                                                List<Field> fields, boolean includeFilename, ParquetSources sources,
+                                                long limit, String failure ) throws KettleException {
+    try {
       Field[] fieldArray = fields.toArray( new Field[ 0 ] );
       Read[] reads = new Read[ fieldArray.length ];
       ValueMetaString[] textSources = new ValueMetaString[ fieldArray.length ];
@@ -104,11 +134,9 @@ public final class ParquetRowReader implements AutoCloseable {
         select.add( DuckDB.identifier( FILENAME_COLUMN ) );
       }
       if ( select.isEmpty() ) {
-        throw new KettleException( "No fields are configured to read from the Parquet files" );
+        throw new KettleException( "No output fields are configured" );
       }
-      String sql = "SELECT " + String.join( ", ", select ) + " FROM "
-        + ParquetColumn.readParquet( sources.paths(), unionByName, hivePartitioning,
-        includeFilename ? FILENAME_COLUMN : null )
+      String sql = "SELECT " + String.join( ", ", select ) + " FROM " + relation
         + ( limit > 0 ? " LIMIT " + limit : "" );
       Statement statement = duckDb.createStatement();
       try {
@@ -119,7 +147,7 @@ public final class ParquetRowReader implements AutoCloseable {
         throw e;
       }
     } catch ( SQLException e ) {
-      throw new KettleException( "Unable to read the Parquet files: " + e.getMessage(), e );
+      throw new KettleException( failure + ": " + e.getMessage(), e );
     }
   }
 
@@ -135,7 +163,8 @@ public final class ParquetRowReader implements AutoCloseable {
         row[ i ] = value( i, i + 1 );
       }
       if ( includeFilename ) {
-        row[ fields.length ] = sources.originalName( rows.getString( fields.length + 1 ) );
+        String name = rows.getString( fields.length + 1 );
+        row[ fields.length ] = sources == null ? name : sources.originalName( name );
       }
       return row;
     } catch ( SQLException e ) {
