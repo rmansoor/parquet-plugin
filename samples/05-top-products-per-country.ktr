@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation>
+  <info>
+    <name>05 - Top products per country (DuckDB SQL)</name>
+    <description>Top 3 products by revenue in each country, computed with SQL directly over Parquet files.</description>
+    <extended_description/>
+    <trans_version/>
+    <trans_type>Normal</trans_type>
+    <parameters/>
+    <size_rowset>10000</size_rowset>
+  </info>
+  <notepads>
+    <notepad>
+      <note>Top products per country
+
+With no incoming hop, the DuckDB SQL step is an input step: it joins orders, customers and products
+straight from Parquet files, ranks products by revenue in each country with ROW_NUMBER() and keeps the
+top 3. Output: output/top_products_per_country.csv.</note>
+      <xloc>40</xloc><yloc>260</yloc><width>700</width><heigth>90</heigth>
+      <fontname/><fontsize>-1</fontsize><fontbold>N</fontbold><fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred><fontcolorgreen>58</fontcolorgreen><fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred><backgroundcolorgreen>232</backgroundcolorgreen><backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred><bordercolorgreen>58</bordercolorgreen><bordercolorblue>90</bordercolorblue>
+      <drawshadow>Y</drawshadow>
+    </notepad>
+  </notepads>
+  <order>
+    <hop><from>Top 3 products per country (SQL)</from><to>Write ranking (CSV)</to><enabled>Y</enabled></hop>
+  </order>
+  <step>
+    <name>Top 3 products per country (SQL)</name>
+    <type>DuckDBSQL</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <sql>-- No incoming hop: this step reads the Parquet files itself.
+WITH revenue AS (
+  SELECT c.country_code, p.category, p.product_name,
+         CAST(sum(o.quantity * o.unit_price * (1 - o.discount_pct)) AS DECIMAL(14, 2)) AS revenue,
+         sum(o.quantity) AS units
+  FROM read_parquet('${Internal.Entry.Current.Directory}/data/orders/**/*.parquet') o
+  JOIN read_parquet('${Internal.Entry.Current.Directory}/data/customers.parquet') c USING (customer_id)
+  JOIN read_parquet('${Internal.Entry.Current.Directory}/data/products.parquet') p USING (sku)
+  WHERE o.status = 'COMPLETED' AND o.quantity &gt; 0
+  GROUP BY ALL
+)
+SELECT country_code, rank, product_name, category, revenue, units
+FROM (SELECT *, row_number() OVER (PARTITION BY country_code ORDER BY revenue DESC, product_name) AS rank
+      FROM revenue)
+WHERE rank &lt;= 3
+ORDER BY country_code, rank</sql>
+    <replace_variables>Y</replace_variables>
+    <input_table>input</input_table>
+    <memory_limit/>
+    <fields/>
+    <GUI><xloc>40</xloc><yloc>120</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Write ranking (CSV)</name>
+    <type>TextFileOutput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <separator>,</separator>
+    <enclosure>"</enclosure>
+    <enclosure_forced>N</enclosure_forced>
+    <enclosure_fix_disabled>N</enclosure_fix_disabled>
+    <header>Y</header>
+    <footer>N</footer>
+    <format>UNIX</format>
+    <compression>None</compression>
+    <encoding>UTF-8</encoding>
+    <endedLine/>
+    <fileNameInField>N</fileNameInField>
+    <fileNameField/>
+    <create_parent_folder>Y</create_parent_folder>
+    <file>
+      <name>${Internal.Entry.Current.Directory}/output/top_products_per_country</name>
+      <is_command>N</is_command>
+      <servlet_output>N</servlet_output>
+      <do_not_open_new_file_init>N</do_not_open_new_file_init>
+      <extention>csv</extention>
+      <append>N</append>
+      <split>N</split>
+      <haspartno>N</haspartno>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <SpecifyFormat>N</SpecifyFormat>
+      <date_time_format/>
+      <add_to_result_filenames>Y</add_to_result_filenames>
+      <pad>N</pad>
+      <fast_dump>N</fast_dump>
+      <splitevery>0</splitevery>
+    </file>
+    <fields>
+      <field><name>country_code</name><type>String</type><format/><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>rank</name><type>Integer</type><format>0</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>product_name</name><type>String</type><format/><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>category</name><type>String</type><format/><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>revenue</name><type>BigNumber</type><format>0.00</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>units</name><type>Integer</type><format>0</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+    </fields>
+    <GUI><xloc>280</xloc><yloc>120</yloc><draw>Y</draw></GUI>
+  </step>
+</transformation>

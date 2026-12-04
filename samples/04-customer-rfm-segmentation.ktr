@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation>
+  <info>
+    <name>04 - Customer RFM segmentation (DuckDB SQL)</name>
+    <description>Scores every customer on recency, frequency and monetary value with SQL window functions.</description>
+    <extended_description/>
+    <trans_version/>
+    <trans_type>Normal</trans_type>
+    <parameters/>
+    <size_rowset>10000</size_rowset>
+  </info>
+  <notepads>
+    <notepad>
+      <note>Customer RFM segmentation
+
+Customers arrive from the Parquet Input step and become the table "customers" inside the DuckDB SQL
+step. The query joins them to the order history read directly from the partitioned Parquet files,
+computes recency, frequency and monetary value, scores each 1-5 with NTILE window functions and assigns
+a marketing segment (Champions, Loyal, At risk, ...). Output: output/customer_rfm.csv.</note>
+      <xloc>40</xloc><yloc>260</yloc><width>760</width><heigth>110</heigth>
+      <fontname/><fontsize>-1</fontsize><fontbold>N</fontbold><fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred><fontcolorgreen>58</fontcolorgreen><fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred><backgroundcolorgreen>232</backgroundcolorgreen><backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred><bordercolorgreen>58</bordercolorgreen><bordercolorblue>90</bordercolorblue>
+      <drawshadow>Y</drawshadow>
+    </notepad>
+  </notepads>
+  <order>
+    <hop><from>Read customers</from><to>RFM scoring (SQL)</to><enabled>Y</enabled></hop>
+    <hop><from>RFM scoring (SQL)</from><to>Write RFM scores (CSV)</to><enabled>Y</enabled></hop>
+  </order>
+  <step>
+    <name>Read customers</name>
+    <type>DuckDBParquetInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <files><name>${Internal.Entry.Current.Directory}/data/customers.parquet</name></files>
+    <union_by_name>Y</union_by_name>
+    <hive_partitioning>N</hive_partitioning>
+    <allow_missing_files>N</allow_missing_files>
+    <include_filename>N</include_filename>
+    <filename_field>filename</filename_field>
+    <row_limit/>
+    <memory_limit/>
+    <fields>
+      <field><column>customer_id</column><name>customer_id</name><type>Integer</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>customer_name</column><name>customer_name</name><type>String</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>country_code</column><name>country_code</name><type>String</type><format/><length>-1</length><precision>-1</precision></field>
+      <field><column>segment</column><name>segment</name><type>String</type><format/><length>-1</length><precision>-1</precision></field>
+    </fields>
+    <GUI><xloc>40</xloc><yloc>120</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>RFM scoring (SQL)</name>
+    <type>DuckDBSQL</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <sql>-- Incoming rows (customers) are in the table "customers"; orders are read straight from the Parquet files.
+WITH orders AS (
+  SELECT customer_id, order_id, order_ts, quantity * unit_price * (1 - discount_pct) AS net_amount
+  FROM read_parquet('${Internal.Entry.Current.Directory}/data/orders/**/*.parquet')
+  WHERE status = 'COMPLETED' AND customer_id IS NOT NULL AND unit_price IS NOT NULL AND quantity &gt; 0
+),
+per_customer AS (
+  SELECT c.customer_id, c.customer_name, c.country_code, c.segment,
+         date_diff('day', max(o.order_ts), TIMESTAMPTZ '2027-01-01 00:00:00+00') AS recency_days,
+         count(o.order_id) AS frequency,
+         CAST(coalesce(sum(o.net_amount), 0) AS DECIMAL(12, 2)) AS monetary
+  FROM customers c LEFT JOIN orders o USING (customer_id)
+  GROUP BY ALL
+),
+scored AS (
+  SELECT *,
+         6 - ntile(5) OVER (ORDER BY recency_days, customer_id) AS r_score,
+         ntile(5) OVER (ORDER BY frequency, customer_id) AS f_score,
+         ntile(5) OVER (ORDER BY monetary, customer_id) AS m_score
+  FROM per_customer
+)
+SELECT customer_id, customer_name, country_code, segment, recency_days, frequency, monetary,
+       r_score, f_score, m_score,
+       CASE WHEN r_score &gt;= 4 AND f_score &gt;= 4 AND m_score &gt;= 4 THEN 'Champions'
+            WHEN r_score &gt;= 3 AND f_score &gt;= 3 THEN 'Loyal'
+            WHEN r_score &lt;= 2 AND f_score &gt;= 3 THEN 'At risk'
+            WHEN r_score &lt;= 2 THEN 'Hibernating'
+            ELSE 'Needs attention' END AS rfm_segment
+FROM scored
+ORDER BY monetary DESC</sql>
+    <replace_variables>Y</replace_variables>
+    <input_table>customers</input_table>
+    <memory_limit/>
+    <fields/>
+    <GUI><xloc>240</xloc><yloc>120</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Write RFM scores (CSV)</name>
+    <type>TextFileOutput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning><method>none</method><schema_name/></partitioning>
+    <separator>,</separator>
+    <enclosure>"</enclosure>
+    <enclosure_forced>N</enclosure_forced>
+    <enclosure_fix_disabled>N</enclosure_fix_disabled>
+    <header>Y</header>
+    <footer>N</footer>
+    <format>UNIX</format>
+    <compression>None</compression>
+    <encoding>UTF-8</encoding>
+    <endedLine/>
+    <fileNameInField>N</fileNameInField>
+    <fileNameField/>
+    <create_parent_folder>Y</create_parent_folder>
+    <file>
+      <name>${Internal.Entry.Current.Directory}/output/customer_rfm</name>
+      <is_command>N</is_command>
+      <servlet_output>N</servlet_output>
+      <do_not_open_new_file_init>N</do_not_open_new_file_init>
+      <extention>csv</extention>
+      <append>N</append>
+      <split>N</split>
+      <haspartno>N</haspartno>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <SpecifyFormat>N</SpecifyFormat>
+      <date_time_format/>
+      <add_to_result_filenames>Y</add_to_result_filenames>
+      <pad>N</pad>
+      <fast_dump>N</fast_dump>
+      <splitevery>0</splitevery>
+    </file>
+    <fields>
+      <field><name>customer_id</name><type>Integer</type><format>0</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>customer_name</name><type>String</type><format/><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>country_code</name><type>String</type><format/><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>segment</name><type>String</type><format/><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>recency_days</name><type>Integer</type><format>0</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>frequency</name><type>Integer</type><format>0</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>monetary</name><type>BigNumber</type><format>0.00</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>r_score</name><type>Integer</type><format>0</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>f_score</name><type>Integer</type><format>0</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>m_score</name><type>Integer</type><format>0</format><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+      <field><name>rfm_segment</name><type>String</type><format/><currency/><decimal>.</decimal><group/><nullif/><trim_type>both</trim_type><length>-1</length><precision>-1</precision></field>
+    </fields>
+    <GUI><xloc>440</xloc><yloc>120</yloc><draw>Y</draw></GUI>
+  </step>
+</transformation>

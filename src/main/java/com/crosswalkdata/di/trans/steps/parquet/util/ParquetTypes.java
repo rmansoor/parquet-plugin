@@ -48,9 +48,11 @@ public final class ParquetTypes {
       case "UTINYINT":
       case "USMALLINT":
       case "UINTEGER":
+      // sum() and count() over integers return HUGEINT; reading it as a PDI Integer (CAST AS BIGINT) is what users
+      // expect, and a value beyond the 64-bit range fails with a clear error instead of being silently wrong.
+      case "HUGEINT":
         return Kind.INTEGER;
       case "UBIGINT":
-      case "HUGEINT":
       case "UHUGEINT":
         return Kind.UNSIGNED_OR_HUGE_INTEGER;
       case "FLOAT":

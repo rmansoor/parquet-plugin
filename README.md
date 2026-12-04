@@ -48,8 +48,8 @@ STRUCT, MAP) are read as their text form.
 | Parquet / DuckDB type | Suggested PDI type |
 |---|---|
 | BOOLEAN | Boolean |
-| TINYINT … BIGINT, unsigned up to UINTEGER | Integer |
-| UBIGINT, HUGEINT, DECIMAL(p,s) | BigNumber |
+| TINYINT … BIGINT, HUGEINT, unsigned up to UINTEGER | Integer |
+| UBIGINT, UHUGEINT, DECIMAL(p,s) | BigNumber |
 | FLOAT, DOUBLE | Number |
 | VARCHAR, UUID, TIME, nested types | String |
 | DATE | Date |
@@ -89,6 +89,22 @@ a truncated file. Non-local VFS destinations are written locally first and then 
 rows, an empty file with the expected columns is written. A step running in several copies writes one
 file per copy (`name_<copy>.parquet`).
 
+## DuckDB SQL
+
+A **DuckDB SQL** step (Transform category) runs a SQL query in the same embedded DuckDB engine:
+
+* **Over incoming rows** — they are loaded into a table (named `input` by default, configurable) that the query
+  can select from, join, aggregate and window over. Types follow the Parquet Output defaults (decimals stay exact).
+* **Over files** — the query can read files directly: `read_parquet('…/**/*.parquet')`, `read_csv_auto('…')`,
+  `read_json_auto('…')`, and join them with the incoming rows.
+* **As an input step** — with no incoming hop it only runs the query (for example SQL over a data lake folder).
+* Output fields come from the query: use **Get fields** (which describes the query without running it) or leave
+  the table empty to derive them at run time. Variables in the SQL are replaced when enabled. **Preview** works.
+* Incoming rows are held by DuckDB, which spills to a temporary folder beyond the memory limit.
+
+Result types map as for Parquet Input; `sum()`/`count()` over integers (DuckDB `HUGEINT`) become PDI Integers, and a
+value beyond the 64-bit range fails with an error rather than being truncated.
+
 ## Metadata injection
 
 Both steps support metadata injection for every setting and for the files and fields tables.
@@ -104,6 +120,8 @@ price, unknown product) for the data-quality sample. Every transformation writes
 |---|---|---|
 | `01-monthly-revenue-report.ktr` | Finance/BI extract: net revenue per month, country and customer segment as CSV | Filter rows, Stream lookup, Calculator, Sort rows, Group by, Text file output |
 | `02-curate-orders-for-analytics.ktr` | Raw to curated data lake layer: enrich orders and write a typed Parquet table | Stream lookup (×2), Value mapper, Calculator, Get system info, Select values, **Parquet Output** |
+| `04-customer-rfm-segmentation.ktr` | Marketing: score every customer on recency, frequency and monetary value and assign a segment | **DuckDB SQL** over incoming customers joined to order files, with NTILE window functions |
+| `05-top-products-per-country.ktr` | Merchandising: top 3 products by revenue per country | **DuckDB SQL** as an input step over three Parquet files, with ROW_NUMBER() |
 | `03-order-data-quality-gate.ktr` | Validate an incoming feed: valid rows to Parquet, rejects to CSV with reason and source file | Stream lookup, JavaScript, Filter rows, Select values, **Parquet Output**, Text file output, Sort rows, Group by, Write to log |
 
 ```bash
@@ -111,7 +129,7 @@ price, unknown product) for the data-quality sample. Every transformation writes
 ```
 
 The outputs were checked against the same logic in SQL: report totals, curated values and timestamps, and the
-valid/rejected split all match exactly. `write-sample.ktr` and `read-sample.ktr` are minimal smoke tests (100,000
+valid/rejected split all match exactly; samples 04 and 05 match the same SQL run directly in DuckDB. `write-sample.ktr` and `read-sample.ktr` are minimal smoke tests (100,000
 generated rows written and read back; set the `LIMIT` parameter to sample).
 
 ## Known limitations
