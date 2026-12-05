@@ -48,7 +48,8 @@ import java.util.Map;
 
 /**
  * Visual query builder for the DuckDB SQL step: sources, joins, columns (with aggregates), filters, sort and limit,
- * with a live SQL preview and a test run. Returns the generated SQL, or null when cancelled.
+ * with a live SQL preview and a test run. Opens with a saved model when given one. Returns the generated SQL, or null
+ * when cancelled; {@link #model()} is then the model that produced it.
  */
 public class QueryBuilderDialog {
 
@@ -60,6 +61,7 @@ public class QueryBuilderDialog {
   private final String stepname;
   private final RowMetaInterface incoming;
   private final String inputTable;
+  private final QueryModel initial;
   private final PropsUI props = PropsUI.getInstance();
 
   private Shell shell;
@@ -77,9 +79,17 @@ public class QueryBuilderDialog {
   /** Columns read per source alias, kept when the Sources table is re-read. */
   private final Map<String, java.util.List<QueryModel.Column>> described = new LinkedHashMap<>();
   private String result;
+  private QueryModel used;
 
   public QueryBuilderDialog( Shell parent, TransMeta transMeta, String stepname, RowMetaInterface incoming,
                              String inputTable ) {
+    this( parent, transMeta, stepname, incoming, inputTable, null );
+  }
+
+  /** @param initial the model to start from (the step's saved builder model), or null to start new */
+  public QueryBuilderDialog( Shell parent, TransMeta transMeta, String stepname, RowMetaInterface incoming,
+                             String inputTable, QueryModel initial ) {
+    this.initial = initial;
     this.parent = parent;
     this.transMeta = transMeta;
     this.stepname = stepname;
@@ -184,7 +194,9 @@ public class QueryBuilderDialog {
     Label fHint = label( filters, "QueryBuilder.Filters.Help", null );
     String[] ops = Arrays.stream( QueryModel.Operator.values() ).map( QueryModel.Operator::label ).toArray( String[]::new );
     ColumnInfo filterColumn = picker( "QueryBuilder.Filters.Column" );
-    wFilters = table( filters, fHint, new ColumnInfo[] { filterColumn,
+    wFilters = table( filters, fHint, new ColumnInfo[] {
+      new ColumnInfo( msg( "QueryBuilder.Filters.AndOr" ), ColumnInfo.COLUMN_TYPE_CCOMBO, new String[] { "AND", "OR" }, true ),
+      filterColumn,
       new ColumnInfo( msg( "QueryBuilder.Filters.Operator" ), ColumnInfo.COLUMN_TYPE_CCOMBO, ops, true ),
       text( "QueryBuilder.Filters.Value" ) }, regenerate );
 
@@ -241,14 +253,16 @@ public class QueryBuilderDialog {
     wTest.addListener( SWT.Selection, e -> test() );
     wCancel.addListener( SWT.Selection, e -> shell.dispose() );
 
-    // Start from the incoming stream when there is one.
-    wSources.removeAll();
-    if ( incoming != null && !incoming.isEmpty() ) {
-      wSources.add( "i", QueryModel.SourceType.STREAM.name(), inputTable );
+    if ( initial != null && !initial.sources.isEmpty() ) {
+      load( initial );
+    } else {
+      // Start from the incoming stream when there is one.
+      wSources.removeAll();
+      if ( incoming != null && !incoming.isEmpty() ) {
+        wSources.add( "i", QueryModel.SourceType.STREAM.name(), inputTable );
+      }
+      finish( wSources );
     }
-    wSources.removeEmptyRows();
-    wSources.setRowNums();
-    wSources.optWidth( true );
     readColumns( false );
 
     BaseStepDialog.setSize( shell, 900, 640, true );
@@ -259,6 +273,58 @@ public class QueryBuilderDialog {
       }
     }
     return result;
+  }
+
+  /** The model behind the SQL returned by {@link #open()}, or null when cancelled. */
+  public QueryModel model() {
+    return used;
+  }
+
+  /** Fills every tab from a saved model; the columns are read afterwards. */
+  private void load( QueryModel m ) {
+    wSources.removeAll();
+    for ( QueryModel.Source s : m.sources ) {
+      wSources.add( nvl( s.alias ), s.type.name(), nvl( s.location ) );
+    }
+    wJoins.removeAll();
+    for ( QueryModel.Join j : m.joins ) {
+      if ( j.keys.isEmpty() ) {
+        wJoins.add( j.type.name(), nvl( j.right ), "", "" );
+      }
+      for ( String[] k : j.keys ) {
+        wJoins.add( j.type.name(), nvl( j.right ), nvl( k[ 0 ] ), nvl( k[ 1 ] ) );
+      }
+    }
+    wColumns.removeAll();
+    for ( QueryModel.Output o : m.outputs ) {
+      wColumns.add( nvl( o.column ), o.aggregate == QueryModel.Aggregate.NONE ? "" : o.aggregate.name(),
+        nvl( o.expression ), nvl( o.name ) );
+    }
+    wFilters.removeAll();
+    for ( int i = 0; i < m.filters.size(); i++ ) {
+      QueryModel.Filter f = m.filters.get( i );
+      wFilters.add( i == 0 ? "" : f.or ? "OR" : "AND", nvl( f.column ), f.operator == null ? "" : f.operator.label(),
+        nvl( f.value ) );
+    }
+    wSorts.removeAll();
+    for ( QueryModel.Sort s : m.sorts ) {
+      wSorts.add( nvl( s.column ), s.descending ? "DESC" : "ASC" );
+    }
+    for ( TableView t : new TableView[] { wSources, wJoins, wColumns, wFilters, wSorts } ) {
+      finish( t );
+    }
+    wDistinct.setSelection( m.distinct );
+    wLimit.setText( m.limit > 0 ? String.valueOf( m.limit ) : "" );
+  }
+
+  private static void finish( TableView t ) {
+    t.removeEmptyRows();
+    t.setRowNums();
+    t.optWidth( true );
+  }
+
+  private static String nvl( String s ) {
+    return s == null ? "" : s;
   }
 
   // ---------------------------------------------------------------- building blocks
@@ -417,7 +483,7 @@ public class QueryBuilderDialog {
   }
 
   /** The full model from every tab, using the columns read last. */
-  private QueryModel model() {
+  private QueryModel collect() {
     QueryModel m = sourcesOnly();
     for ( QueryModel.Source s : m.sources ) {
       java.util.List<QueryModel.Column> cols = described.get( s.alias.toLowerCase( Locale.ROOT ) );
@@ -458,7 +524,8 @@ public class QueryBuilderDialog {
     }
     for ( int i = 0; i < wFilters.nrNonEmpty(); i++ ) {
       TableItem t = wFilters.getNonEmpty( i );
-      m.filters.add( new QueryModel.Filter( t.getText( 1 ), QueryModel.Operator.of( t.getText( 2 ) ), t.getText( 3 ) ) );
+      m.filters.add( new QueryModel.Filter( "OR".equalsIgnoreCase( t.getText( 1 ).trim() ), t.getText( 2 ),
+        QueryModel.Operator.of( t.getText( 3 ) ), t.getText( 4 ) ) );
     }
     for ( int i = 0; i < wSorts.nrNonEmpty(); i++ ) {
       TableItem t = wSorts.getNonEmpty( i );
@@ -474,7 +541,7 @@ public class QueryBuilderDialog {
       return null;
     }
     try {
-      String sql = SqlGenerator.generate( model() );
+      String sql = SqlGenerator.generate( collect() );
       wSql.setText( sql );
       return sql;
     } catch ( SqlGenerator.ModelException e ) {
@@ -521,6 +588,7 @@ public class QueryBuilderDialog {
     String sql = refreshSql();
     if ( sql != null ) {
       result = sql;
+      used = collect();
       shell.dispose();
     }
   }

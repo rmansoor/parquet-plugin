@@ -77,11 +77,7 @@ public final class SqlGenerator {
       }
     }
     if ( !m.filters.isEmpty() ) {
-      List<String> where = new ArrayList<>();
-      for ( QueryModel.Filter f : m.filters ) {
-        where.add( condition( m, f ) );
-      }
-      sql.append( "\nWHERE " ).append( String.join( "\n  AND ", where ) );
+      sql.append( "\nWHERE " ).append( where( m ) );
     }
     if ( !groupBy.isEmpty() ) {
       sql.append( "\nGROUP BY " ).append( String.join( ", ", groupBy ) );
@@ -213,6 +209,28 @@ public final class SqlGenerator {
       }
     }
     return qualified( m, column );
+  }
+
+  /**
+   * The WHERE condition: filters joined by AND, with OR starting a new group. Groups are parenthesised when there is
+   * more than one, so the SQL reads the same way the builder's rows do.
+   */
+  static String where( QueryModel m ) throws ModelException {
+    List<List<String>> groups = new ArrayList<>();
+    for ( QueryModel.Filter f : m.filters ) {
+      if ( groups.isEmpty() || f.or ) {
+        groups.add( new ArrayList<>() );
+      }
+      groups.get( groups.size() - 1 ).add( condition( m, f ) );
+    }
+    if ( groups.size() == 1 ) {
+      return String.join( "\n  AND ", groups.get( 0 ) );
+    }
+    List<String> parts = new ArrayList<>();
+    for ( List<String> g : groups ) {
+      parts.add( g.size() == 1 ? g.get( 0 ) : "(" + String.join( " AND ", g ) + ")" );
+    }
+    return String.join( "\n   OR ", parts );
   }
 
   static String condition( QueryModel m, QueryModel.Filter f ) throws ModelException {

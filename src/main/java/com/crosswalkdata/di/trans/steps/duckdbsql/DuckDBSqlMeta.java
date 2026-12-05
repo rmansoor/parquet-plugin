@@ -72,17 +72,30 @@ public class DuckDBSqlMeta extends BaseStepMeta implements StepMetaInterface {
   @Injection( name = "MEMORY_LIMIT" )
   private String memoryLimit;
 
+  /** The visual query builder's model (see QueryModelXml), so it reopens where it was left; null if never used. */
+  private String builderModel;
+
+  /** The SQL the builder last generated, to tell whether the SQL was edited by hand since. */
+  private String builderSql;
+
   /** Output fields; empty derives them from the query. */
   @InjectionDeep
   private DuckDBParquetInputField[] fields = new DuckDBParquetInputField[ 0 ];
 
   @Override
   public void setDefault() {
-    sql = "SELECT *\nFROM input";
+    sql = defaultSql();
     replaceVariables = true;
     inputTable = "input";
     memoryLimit = null;
+    builderModel = null;
+    builderSql = null;
     fields = new DuckDBParquetInputField[ 0 ];
+  }
+
+  /** The SQL a new step starts with. */
+  public String defaultSql() {
+    return "SELECT *\nFROM input";
   }
 
   @Override
@@ -189,6 +202,10 @@ public class DuckDBSqlMeta extends BaseStepMeta implements StepMetaInterface {
     xml.append( "    " ).append( XMLHandler.addTagValue( "replace_variables", replaceVariables ) );
     xml.append( "    " ).append( XMLHandler.addTagValue( "input_table", inputTable ) );
     xml.append( "    " ).append( XMLHandler.addTagValue( "memory_limit", memoryLimit ) );
+    if ( !Const.isEmpty( builderModel ) ) {
+      xml.append( "    " ).append( XMLHandler.addTagValue( "builder_model", builderModel ) );
+      xml.append( "    " ).append( XMLHandler.addTagValue( "builder_sql", builderSql ) );
+    }
     xml.append( "    <fields>" ).append( Const.CR );
     for ( DuckDBParquetInputField f : fields ) {
       xml.append( "      <field>" )
@@ -212,6 +229,8 @@ public class DuckDBSqlMeta extends BaseStepMeta implements StepMetaInterface {
       replaceVariables = !"N".equalsIgnoreCase( XMLHandler.getTagValue( stepnode, "replace_variables" ) );
       inputTable = XMLHandler.getTagValue( stepnode, "input_table" );
       memoryLimit = XMLHandler.getTagValue( stepnode, "memory_limit" );
+      builderModel = XMLHandler.getTagValue( stepnode, "builder_model" );
+      builderSql = XMLHandler.getTagValue( stepnode, "builder_sql" );
       Node fieldsNode = XMLHandler.getSubNode( stepnode, "fields" );
       int count = XMLHandler.countNodes( fieldsNode, "field" );
       fields = new DuckDBParquetInputField[ count ];
@@ -238,6 +257,8 @@ public class DuckDBSqlMeta extends BaseStepMeta implements StepMetaInterface {
     rep.saveStepAttribute( transformationId, stepId, "replace_variables", replaceVariables );
     rep.saveStepAttribute( transformationId, stepId, "input_table", inputTable );
     rep.saveStepAttribute( transformationId, stepId, "memory_limit", memoryLimit );
+    rep.saveStepAttribute( transformationId, stepId, "builder_model", builderModel );
+    rep.saveStepAttribute( transformationId, stepId, "builder_sql", builderSql );
     for ( int i = 0; i < fields.length; i++ ) {
       rep.saveStepAttribute( transformationId, stepId, i, "field_column", fields[ i ].getColumn() );
       rep.saveStepAttribute( transformationId, stepId, i, "field_name", fields[ i ].getName() );
@@ -255,6 +276,8 @@ public class DuckDBSqlMeta extends BaseStepMeta implements StepMetaInterface {
     replaceVariables = rep.getStepAttributeBoolean( stepId, 0, "replace_variables", true );
     inputTable = rep.getStepAttributeString( stepId, "input_table" );
     memoryLimit = rep.getStepAttributeString( stepId, "memory_limit" );
+    builderModel = rep.getStepAttributeString( stepId, "builder_model" );
+    builderSql = rep.getStepAttributeString( stepId, "builder_sql" );
     int count = rep.countNrStepAttributes( stepId, "field_column" );
     fields = new DuckDBParquetInputField[ count ];
     for ( int i = 0; i < count; i++ ) {
@@ -333,6 +356,22 @@ public class DuckDBSqlMeta extends BaseStepMeta implements StepMetaInterface {
 
   public void setMemoryLimit( String memoryLimit ) {
     this.memoryLimit = memoryLimit;
+  }
+
+  public String getBuilderModel() {
+    return builderModel;
+  }
+
+  public void setBuilderModel( String builderModel ) {
+    this.builderModel = builderModel;
+  }
+
+  public String getBuilderSql() {
+    return builderSql;
+  }
+
+  public void setBuilderSql( String builderSql ) {
+    this.builderSql = builderSql;
   }
 
   public DuckDBParquetInputField[] getFields() {

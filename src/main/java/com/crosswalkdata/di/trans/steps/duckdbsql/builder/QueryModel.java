@@ -142,16 +142,25 @@ public class QueryModel {
     }
   }
 
-  /** A filter row: qualified column, operator and value (a comma-separated list for IN). */
+  /**
+   * A filter row: qualified column, operator and value (a comma-separated list for IN). {@link #or} joins it to the
+   * filter before it with OR instead of AND; AND binds tighter, so "a AND b OR c" means "(a AND b) OR c".
+   */
   public static final class Filter {
     public String column;
     public Operator operator;
     public String value;
+    public boolean or;
 
     public Filter( String column, Operator operator, String value ) {
       this.column = column;
       this.operator = operator;
       this.value = value;
+    }
+
+    public Filter( boolean or, String column, Operator operator, String value ) {
+      this( column, operator, value );
+      this.or = or;
     }
   }
 

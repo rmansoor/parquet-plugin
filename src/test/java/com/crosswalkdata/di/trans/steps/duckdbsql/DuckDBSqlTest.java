@@ -130,6 +130,21 @@ public class DuckDBSqlTest {
   }
 
   @Test
+  public void builderStateIsSavedWithTheStep() throws Exception {
+    DuckDBSqlMeta meta = meta( "SELECT 1" );
+    meta.setBuilderModel( "<query_builder><distinct>Y</distinct></query_builder>" );
+    meta.setBuilderSql( "SELECT 1" );
+    DuckDBSqlMeta back = new DuckDBSqlMeta();
+    back.loadXML( org.pentaho.di.core.xml.XMLHandler.loadXMLString( "<step>" + meta.getXML() + "</step>", "step" ),
+      null, (org.pentaho.metastore.api.IMetaStore) null );
+    assertEquals( meta.getBuilderModel(), back.getBuilderModel() );
+    assertEquals( "SELECT 1", back.getBuilderSql() );
+
+    DuckDBSqlMeta never = meta( "SELECT 2" );
+    assertTrue( "no builder tags until the builder is used", !never.getXML().contains( "builder_" ) );
+  }
+
+  @Test
   public void emptyInputStillProducesTheResultShape() throws Exception {
     List<Object[]> out = run( meta( "SELECT count(*) AS n FROM input" ), salesLayout(), new Object[0][] );
     assertEquals( 0L, out.get( 0 )[ 0 ] );

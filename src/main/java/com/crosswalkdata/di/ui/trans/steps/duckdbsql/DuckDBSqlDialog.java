@@ -1,6 +1,8 @@
 package com.crosswalkdata.di.ui.trans.steps.duckdbsql;
 
 import com.crosswalkdata.di.trans.steps.duckdbsql.DuckDBSqlMeta;
+import com.crosswalkdata.di.trans.steps.duckdbsql.builder.QueryModel;
+import com.crosswalkdata.di.trans.steps.duckdbsql.builder.QueryModelXml;
 import com.crosswalkdata.di.trans.steps.parquet.input.DuckDBParquetInputField;
 import com.crosswalkdata.di.ui.trans.steps.parquet.util.FormRows;
 import org.eclipse.swt.SWT;
@@ -13,6 +15,7 @@ import org.eclipse.swt.layout.FormLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.MessageBox;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.TableItem;
 import org.eclipse.swt.widgets.Text;
@@ -50,6 +53,9 @@ public class DuckDBSqlDialog extends BaseStepDialog implements StepDialogInterfa
   private TextVar wInputTable;
   private TextVar wMemoryLimit;
   private TableView wFields;
+  /** The builder's saved model and the SQL it generated (kept with the step on OK). */
+  private String builderModel;
+  private String builderSql;
 
   public DuckDBSqlDialog( Shell parent, Object in, TransMeta transMeta, String stepname ) {
     super( parent, (BaseStepMeta) in, transMeta, stepname );
@@ -191,6 +197,8 @@ public class DuckDBSqlDialog extends BaseStepDialog implements StepDialogInterfa
     wReplaceVariables.setSelection( input.isReplaceVariables() );
     wInputTable.setText( Const.NVL( input.getInputTable(), "" ) );
     wMemoryLimit.setText( Const.NVL( input.getMemoryLimit(), "" ) );
+    builderModel = input.getBuilderModel();
+    builderSql = input.getBuilderSql();
     showFields( input.getFields() );
   }
 
@@ -211,6 +219,8 @@ public class DuckDBSqlDialog extends BaseStepDialog implements StepDialogInterfa
     meta.setReplaceVariables( wReplaceVariables.getSelection() );
     meta.setInputTable( wInputTable.getText() );
     meta.setMemoryLimit( wMemoryLimit.getText() );
+    meta.setBuilderModel( builderModel );
+    meta.setBuilderSql( builderSql );
     List<DuckDBParquetInputField> fields = new ArrayList<>();
     for ( int i = 0; i < wFields.nrNonEmpty(); i++ ) {
       TableItem item = wFields.getNonEmpty( i );
@@ -226,8 +236,27 @@ public class DuckDBSqlDialog extends BaseStepDialog implements StepDialogInterfa
     meta.setFields( fields.toArray( new DuckDBParquetInputField[ 0 ] ) );
   }
 
-  /** Opens the visual query builder; its SQL replaces the editor's and the output fields are re-read. */
+  /**
+   * Opens the visual query builder where it was left; its SQL replaces the editor's and the output fields are re-read.
+   * When the SQL was written or changed by hand, asks first, because choosing Use SQL replaces it.
+   */
   private void buildQuery() {
+    QueryModel saved = QueryModelXml.parse( builderModel );
+    String current = normalise( wSql.getText() );
+    String warning = null;
+    if ( saved != null && !current.equals( normalise( builderSql ) ) ) {
+      warning = "DuckDBSqlDialog.Builder.EditedSql";
+    } else if ( saved == null && !current.isEmpty() && !current.equals( normalise( new DuckDBSqlMeta().defaultSql() ) ) ) {
+      warning = "DuckDBSqlDialog.Builder.HandWrittenSql";
+    }
+    if ( warning != null ) {
+      MessageBox box = new MessageBox( shell, SWT.OK | SWT.CANCEL | SWT.ICON_WARNING );
+      box.setText( msg( "DuckDBSqlDialog.Builder.Title" ) );
+      box.setMessage( msg( warning ) );
+      if ( box.open() != SWT.OK ) {
+        return;
+      }
+    }
     RowMetaInterface incoming = null;
     try {
       incoming = transMeta.getPrevStepFields( stepname );
@@ -235,14 +264,22 @@ public class DuckDBSqlDialog extends BaseStepDialog implements StepDialogInterfa
       logError( "Unable to read the incoming fields", e );
     }
     String table = Const.isEmpty( wInputTable.getText() ) ? "input" : transMeta.environmentSubstitute( wInputTable.getText() );
-    String sql = new QueryBuilderDialog( shell, transMeta, wStepname.getText(), incoming, table ).open();
+    QueryBuilderDialog builder = new QueryBuilderDialog( shell, transMeta, wStepname.getText(), incoming, table, saved );
+    String sql = builder.open();
     if ( sql != null ) {
+      builderModel = QueryModelXml.toXml( builder.model() );
+      builderSql = sql;
       wSql.setText( sql );
       wFields.removeAll();
       wFields.removeEmptyRows();
       input.setChanged();
       getFields();
     }
+  }
+
+  /** SQL compared for hand edits: line endings (SWT uses CRLF on Windows) and surrounding space don't count. */
+  private static String normalise( String sql ) {
+    return sql == null ? "" : sql.replace( "\r\n", "\n" ).trim();
   }
 
   /** Describes the query (with an empty table holding the incoming layout) and lists its result columns. */

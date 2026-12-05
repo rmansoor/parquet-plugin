@@ -217,6 +217,80 @@ public class SqlGeneratorTest {
     }
   }
 
+  @Test
+  public void orStartsANewGroupAndAndBindsTighter() throws Exception {
+    QueryModel m = model();
+    m.filters.add( new QueryModel.Filter( "o.status", QueryModel.Operator.EQ, "OPEN" ) );
+    m.filters.add( new QueryModel.Filter( "o.amount", QueryModel.Operator.GT, "100" ) );
+    m.filters.add( new QueryModel.Filter( true, "c.country", QueryModel.Operator.EQ, "NL" ) );
+    String sql = SqlGenerator.generate( m );
+    assertTrue( sql, sql.endsWith( "WHERE (\"o\".\"status\" = 'OPEN' AND \"o\".\"amount\" > 100)\n"
+      + "   OR \"c\".\"country\" = 'NL'" ) );
+
+    m.filters.get( 0 ).or = true; // OR on the first filter has nothing to join, so it is plain AND
+    m.filters.get( 2 ).or = false;
+    assertTrue( SqlGenerator.generate( m ).endsWith( "WHERE \"o\".\"status\" = 'OPEN'\n"
+      + "  AND \"o\".\"amount\" > 100\n  AND \"c\".\"country\" = 'NL'" ) );
+  }
+
+  /** OR rows give the same rows DuckDB gives for the hand-written condition. */
+  @Test
+  public void orFiltersRunInDuckDb() throws Exception {
+    try ( Connection duckDb = DuckDB.open( null, null ); Statement s = duckDb.createStatement() ) {
+      s.execute( "CREATE TABLE input AS SELECT * FROM (VALUES (1, 'OPEN', 50), (2, 'OPEN', 500), (3, 'DONE', 5), "
+        + "(4, 'LOST', 900)) t(id, status, amount)" );
+      QueryModel m = new QueryModel();
+      QueryModel.Source i = new QueryModel.Source( "i", QueryModel.SourceType.STREAM, "input" );
+      i.columns.add( new QueryModel.Column( "id", "INTEGER" ) );
+      i.columns.add( new QueryModel.Column( "status", "VARCHAR" ) );
+      i.columns.add( new QueryModel.Column( "amount", "INTEGER" ) );
+      m.sources.add( i );
+      m.outputs.add( new QueryModel.Output( "i.id", null, null ) );
+      m.filters.add( new QueryModel.Filter( "i.status", QueryModel.Operator.EQ, "OPEN" ) );
+      m.filters.add( new QueryModel.Filter( "i.amount", QueryModel.Operator.GT, "100" ) );
+      m.filters.add( new QueryModel.Filter( true, "i.status", QueryModel.Operator.EQ, "DONE" ) );
+      m.sorts.add( new QueryModel.Sort( "id", false ) );
+      List<String> ids = new ArrayList<>();
+      try ( ResultSet r = s.executeQuery( SqlGenerator.generate( m ) ) ) {
+        while ( r.next() ) {
+          ids.add( r.getString( 1 ) );
+        }
+      }
+      assertEquals( "[2, 3]", ids.toString() );
+    }
+  }
+
+  @Test
+  public void savedModelReopensTheSame() throws Exception {
+    QueryModel m = model();
+    m.sources.get( 1 ).type = QueryModel.SourceType.PARQUET;
+    m.sources.get( 1 ).location = "${DATA}/customers <&> 'x'.parquet";
+    m.outputs.add( new QueryModel.Output( "c.country", null, null ) );
+    m.outputs.add( new QueryModel.Output( "o.amount", QueryModel.Aggregate.SUM, "revenue" ) );
+    m.outputs.add( QueryModel.Output.expression( "count(*) FILTER (WHERE o.paid)", "paid <orders>" ) );
+    m.filters.add( new QueryModel.Filter( "o.status", QueryModel.Operator.NOT_IN, "A, B" ) );
+    m.filters.add( new QueryModel.Filter( true, "c.country", QueryModel.Operator.IS_NULL, null ) );
+    m.sorts.add( new QueryModel.Sort( "revenue", true ) );
+    m.distinct = true;
+    m.limit = 25;
+
+    QueryModel back = QueryModelXml.parse( QueryModelXml.toXml( m ) );
+    for ( QueryModel.Source s : m.sources ) {
+      back.source( s.alias ).columns.addAll( s.columns ); // columns are read again when the builder opens
+    }
+    assertEquals( SqlGenerator.generate( m ), SqlGenerator.generate( back ) );
+    assertEquals( "${DATA}/customers <&> 'x'.parquet", back.sources.get( 1 ).location );
+    assertEquals( QueryModel.JoinType.LEFT, back.joins.get( 0 ).type );
+    assertTrue( back.filters.get( 1 ).or );
+  }
+
+  @Test
+  public void unreadableSavedModelStartsNew() {
+    assertEquals( null, QueryModelXml.parse( null ) );
+    assertEquals( null, QueryModelXml.parse( "<not xml" ) );
+    assertEquals( null, QueryModelXml.parse( "<other/>" ) );
+  }
+
   private static List<String> columnsOf( Connection c, String sql ) throws Exception {
     List<String> out = new ArrayList<>();
     try ( Statement s = c.createStatement(); ResultSet r = s.executeQuery( "DESCRIBE " + sql ) ) {
