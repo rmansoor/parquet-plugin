@@ -242,6 +242,13 @@ public class DuckDBSqlDialog extends BaseStepDialog implements StepDialogInterfa
    * When the SQL was written or changed by hand, asks first, because choosing Use SQL replaces it.
    */
   private void buildQuery() {
+    try {
+      // The builder reads files to list their columns, so it needs the license like running the step.
+      PluginLicense.require( wStepname.getText() );
+    } catch ( Exception e ) {
+      new ErrorDialog( shell, msg( "DuckDBSqlDialog.Shell.Title" ), e.getMessage(), e );
+      return;
+    }
     QueryModel saved = QueryModelXml.parse( builderModel );
     String current = normalise( wSql.getText() );
     String warning = null;
