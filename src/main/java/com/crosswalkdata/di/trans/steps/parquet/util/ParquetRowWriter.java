@@ -63,6 +63,15 @@ public final class ParquetRowWriter implements AutoCloseable {
       this.sourceIndex = sourceIndex;
     }
 
+    public String getName() {
+      return name;
+    }
+
+    /** The DuckDB column type, with precision and scale for decimals. */
+    public String typeDdl() {
+      return "DECIMAL".equals( type ) ? "DECIMAL(" + precision + "," + scale + ")" : type;
+    }
+
     String ddl() {
       return "DECIMAL".equals( type )
         ? DuckDB.identifier( name ) + " DECIMAL(" + precision + ", " + scale + ")"

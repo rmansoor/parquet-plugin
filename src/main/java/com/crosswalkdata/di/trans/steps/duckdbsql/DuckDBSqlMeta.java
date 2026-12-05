@@ -107,6 +107,12 @@ public class DuckDBSqlMeta extends BaseStepMeta implements StepMetaInterface {
   }
 
   /** The DuckDB columns that hold the incoming rows: every field, typed from its PDI type. */
+  /** The DuckDB columns for a row layout (used by the visual query builder for the stream source). */
+  public static List<ParquetRowWriter.Column> inputColumnsFor( RowMetaInterface layout, VariableSpace space )
+    throws KettleException {
+    return inputColumns( layout, space );
+  }
+
   static List<ParquetRowWriter.Column> inputColumns( RowMetaInterface layout, VariableSpace space )
     throws KettleException {
     DuckDBParquetOutputMeta allFields = new DuckDBParquetOutputMeta();

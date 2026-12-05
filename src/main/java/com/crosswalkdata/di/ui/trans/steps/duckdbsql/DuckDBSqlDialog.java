@@ -17,6 +17,7 @@ import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.TableItem;
 import org.eclipse.swt.widgets.Text;
 import org.pentaho.di.core.Const;
+import org.pentaho.di.core.row.RowMetaInterface;
 import org.pentaho.di.core.row.value.ValueMetaFactory;
 import org.pentaho.di.i18n.BaseMessages;
 import org.pentaho.di.trans.Trans;
@@ -96,6 +97,16 @@ public class DuckDBSqlDialog extends BaseStepDialog implements StepDialogInterfa
     fdlSql.left = new FormAttachment( 0, 0 );
     fdlSql.top = new FormAttachment( rows.last(), margin * 2 );
     wlSql.setLayoutData( fdlSql );
+
+    Button wBuild = new Button( shell, SWT.PUSH );
+    wBuild.setText( msg( "DuckDBSqlDialog.Build.Button" ) );
+    wBuild.setToolTipText( msg( "DuckDBSqlDialog.Build.Tooltip" ) );
+    props.setLook( wBuild );
+    FormData fdBuild = new FormData();
+    fdBuild.left = new FormAttachment( wlSql, margin * 2 );
+    fdBuild.top = new FormAttachment( rows.last(), margin );
+    wBuild.setLayoutData( fdBuild );
+    wBuild.addListener( SWT.Selection, e -> buildQuery() );
 
     Label wHelp = new Label( shell, SWT.LEFT | SWT.WRAP );
     wHelp.setText( msg( "DuckDBSqlDialog.Sql.Help" ) );
@@ -213,6 +224,25 @@ public class DuckDBSqlDialog extends BaseStepDialog implements StepDialogInterfa
       fields.add( f );
     }
     meta.setFields( fields.toArray( new DuckDBParquetInputField[ 0 ] ) );
+  }
+
+  /** Opens the visual query builder; its SQL replaces the editor's and the output fields are re-read. */
+  private void buildQuery() {
+    RowMetaInterface incoming = null;
+    try {
+      incoming = transMeta.getPrevStepFields( stepname );
+    } catch ( Exception e ) {
+      logError( "Unable to read the incoming fields", e );
+    }
+    String table = Const.isEmpty( wInputTable.getText() ) ? "input" : transMeta.environmentSubstitute( wInputTable.getText() );
+    String sql = new QueryBuilderDialog( shell, transMeta, wStepname.getText(), incoming, table ).open();
+    if ( sql != null ) {
+      wSql.setText( sql );
+      wFields.removeAll();
+      wFields.removeEmptyRows();
+      input.setChanged();
+      getFields();
+    }
   }
 
   /** Describes the query (with an empty table holding the incoming layout) and lists its result columns. */

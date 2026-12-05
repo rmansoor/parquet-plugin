@@ -75,7 +75,7 @@ public final class LakeTables {
    * An Iceberg table folder or metadata file. Without a {@code version-hint.text} (tables written through a catalog)
    * the highest-numbered metadata file is used. Moved tables are supported.
    */
-  static String iceberg( Path location, LogChannelInterface log ) throws KettleException {
+  public static String iceberg( Path location, LogChannelInterface log ) throws KettleException {
     Path table;
     String version;
     String name = location.getFileName() == null ? "" : location.getFileName().toString();
