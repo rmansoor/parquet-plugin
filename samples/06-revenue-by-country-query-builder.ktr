@@ -72,6 +72,19 @@ WHERE "o"."status" = 'COMPLETED'
   AND "o"."unit_price" IS NOT NULL
 GROUP BY "c"."country_code", "c"."segment"
 ORDER BY "net_revenue" DESC</sql>
+    <builder_model>&lt;query_builder&gt;&lt;source&gt;&lt;alias&gt;c&lt;/alias&gt;&lt;type&gt;STREAM&lt;/type&gt;&lt;location&gt;customers&lt;/location&gt;&lt;/source&gt;&lt;source&gt;&lt;alias&gt;o&lt;/alias&gt;&lt;type&gt;PARQUET&lt;/type&gt;&lt;location&gt;${Internal.Entry.Current.Directory}/data/orders&lt;/location&gt;&lt;/source&gt;&lt;join&gt;&lt;type&gt;INNER&lt;/type&gt;&lt;right&gt;o&lt;/right&gt;&lt;key&gt;&lt;left&gt;c.customer_id&lt;/left&gt;&lt;right&gt;o.customer_id&lt;/right&gt;&lt;/key&gt;&lt;/join&gt;&lt;output&gt;&lt;column&gt;c.country_code&lt;/column&gt;&lt;aggregate&gt;NONE&lt;/aggregate&gt;&lt;expression/&gt;&lt;name&gt;country&lt;/name&gt;&lt;/output&gt;&lt;output&gt;&lt;column&gt;c.segment&lt;/column&gt;&lt;aggregate&gt;NONE&lt;/aggregate&gt;&lt;expression/&gt;&lt;name&gt;segment&lt;/name&gt;&lt;/output&gt;&lt;output&gt;&lt;column&gt;o.order_id&lt;/column&gt;&lt;aggregate&gt;COUNT&lt;/aggregate&gt;&lt;expression/&gt;&lt;name&gt;order_lines&lt;/name&gt;&lt;/output&gt;&lt;output&gt;&lt;column&gt;o.quantity&lt;/column&gt;&lt;aggregate&gt;SUM&lt;/aggregate&gt;&lt;expression/&gt;&lt;name&gt;units&lt;/name&gt;&lt;/output&gt;&lt;output&gt;&lt;column/&gt;&lt;aggregate&gt;NONE&lt;/aggregate&gt;&lt;expression&gt;sum(o.quantity * o.unit_price * (1 - o.discount_pct))&lt;/expression&gt;&lt;name&gt;net_revenue&lt;/name&gt;&lt;/output&gt;&lt;filter&gt;&lt;or&gt;N&lt;/or&gt;&lt;column&gt;o.status&lt;/column&gt;&lt;operator&gt;EQ&lt;/operator&gt;&lt;value&gt;COMPLETED&lt;/value&gt;&lt;/filter&gt;&lt;filter&gt;&lt;or&gt;N&lt;/or&gt;&lt;column&gt;o.quantity&lt;/column&gt;&lt;operator&gt;GT&lt;/operator&gt;&lt;value&gt;0&lt;/value&gt;&lt;/filter&gt;&lt;filter&gt;&lt;or&gt;N&lt;/or&gt;&lt;column&gt;o.unit_price&lt;/column&gt;&lt;operator&gt;IS_NOT_NULL&lt;/operator&gt;&lt;value/&gt;&lt;/filter&gt;&lt;sort&gt;&lt;column&gt;net_revenue&lt;/column&gt;&lt;descending&gt;Y&lt;/descending&gt;&lt;/sort&gt;&lt;distinct&gt;N&lt;/distinct&gt;&lt;limit&gt;0&lt;/limit&gt;&lt;/query_builder&gt;</builder_model>
+    <builder_sql>SELECT "c"."country_code" AS "country",
+       "c"."segment" AS "segment",
+       count("o"."order_id") AS "order_lines",
+       sum("o"."quantity") AS "units",
+       sum(o.quantity * o.unit_price * (1 - o.discount_pct)) AS "net_revenue"
+FROM "customers" "c"
+JOIN read_parquet('${Internal.Entry.Current.Directory}/data/orders/**/*.parquet', union_by_name = true) "o" ON "c"."customer_id" = "o"."customer_id"
+WHERE "o"."status" = 'COMPLETED'
+  AND "o"."quantity" &gt; 0
+  AND "o"."unit_price" IS NOT NULL
+GROUP BY "c"."country_code", "c"."segment"
+ORDER BY "net_revenue" DESC</builder_sql>
     <replace_variables>Y</replace_variables>
     <input_table>customers</input_table>
     <memory_limit/>

@@ -125,21 +125,15 @@ value beyond the 64-bit range fails with an error rather than being truncated.
 
 ### Visual query builder
 
-The DuckDB SQL dialog's **Build query...** button opens a wizard for people who don't write SQL:
+The DuckDB SQL dialog's **Build query...** button opens a builder for people who don't write SQL: **Sources**
+(the incoming stream and Parquet/CSV/JSON/Delta/Iceberg files or folders), **Joins**, **Columns** (aggregates,
+calculated expressions, output names; grouping is automatic), **Filters** (AND/OR groups, values typed from the
+column) and **Sort and limit**, with the generated SQL shown live. **Test** runs the query on sample rows taken
+from the previous steps; **Use SQL** puts it in the editor. The builder's settings are saved with the step, so it
+reopens where it was left; SQL edited by hand afterwards is not read back (you are warned before it is replaced).
 
-1. **Sources**: the incoming stream (`STREAM`) and files or folders (Parquet, CSV, JSON, Delta, Iceberg) added with
-   Add file/folder; **Read columns** lists every column and its type.
-2. **Joins**: join type, the source to join and key column pairs (several rows for multi-column keys).
-3. **Columns**: pick columns, an aggregate (SUM, AVG, MIN, MAX, COUNT, COUNT DISTINCT), an optional calculated
-   expression and the output name; when anything is aggregated the other columns are grouped automatically.
-4. **Filters**: column, operator (=, <>, <, <=, >, >=, LIKE, IN, IS NULL, ...) and value; values are typed from the
-   column (numbers, `yyyy-MM-dd` dates, true/false), and quotes are escaped.
-5. **Sort and limit**.
-
-The generated SQL is shown live; **Test** runs the first 20 rows (the stream is empty while designing, so it checks
-columns and syntax); **Use SQL** puts it in the editor and re-reads the output fields. Variables such as
-`${Internal.Entry.Current.Directory}` stay in the SQL so the transformation stays portable. The builder is one-way:
-SQL edited by hand is not read back into it. `samples/06-revenue-by-country-query-builder.ktr` uses builder SQL.
+**User guide, step by step with screenshots: [docs/duckdb-sql.md](docs/duckdb-sql.md).**
+`samples/06-revenue-by-country-query-builder.ktr` is the guide's worked example.
 
 ## Metadata injection
 
