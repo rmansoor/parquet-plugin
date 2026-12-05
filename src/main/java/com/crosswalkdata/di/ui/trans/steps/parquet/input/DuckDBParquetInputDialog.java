@@ -8,7 +8,6 @@ import com.crosswalkdata.di.trans.steps.parquet.util.LakeTables;
 import com.crosswalkdata.di.trans.steps.parquet.util.ParquetColumn;
 import com.crosswalkdata.di.trans.steps.parquet.util.ParquetSources;
 import com.crosswalkdata.di.trans.steps.parquet.util.ParquetTypes;
-import com.crosswalkdata.di.trans.steps.parquet.util.PluginLicense;
 import com.crosswalkdata.di.ui.trans.steps.parquet.util.FormRows;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.CCombo;
@@ -328,13 +327,7 @@ public class DuckDBParquetInputDialog extends BaseStepDialog implements StepDial
     DuckDBParquetInputMeta meta = new DuckDBParquetInputMeta();
     getInfo( meta );
     List<ParquetColumn> columns;
-    try {
-      // Reading the files' schema uses the plugin, so it needs the license just like running the step.
-      PluginLicense.require( wStepname.getText() );
-    } catch ( Exception e ) {
-      new ErrorDialog( shell, msg( "DuckDBParquetInputDialog.GetFields.Error.Title" ), e.getMessage(), e );
-      return;
-    }
+    // Reading the files' schema (no rows) is design time: free without a license (CWDI-161).
     try ( Connection duckDb = DuckDB.open( null, transMeta.environmentSubstitute( meta.getMemoryLimit() ) );
           ParquetSources sources = ParquetSources.resolve( isLake( meta ) ? new String[ 0 ] : meta.getFileNames(), transMeta, duckDb, false,
             new LogChannel( msg( "DuckDBParquetInput.Name" ) ) ) ) {
