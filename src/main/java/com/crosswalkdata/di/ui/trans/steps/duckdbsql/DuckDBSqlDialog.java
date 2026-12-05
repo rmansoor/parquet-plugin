@@ -264,7 +264,8 @@ public class DuckDBSqlDialog extends BaseStepDialog implements StepDialogInterfa
       logError( "Unable to read the incoming fields", e );
     }
     String table = Const.isEmpty( wInputTable.getText() ) ? "input" : transMeta.environmentSubstitute( wInputTable.getText() );
-    QueryBuilderDialog builder = new QueryBuilderDialog( shell, transMeta, wStepname.getText(), incoming, table, saved );
+    // the saved step name: the builder finds the steps before this one to sample their rows
+    QueryBuilderDialog builder = new QueryBuilderDialog( shell, transMeta, stepname, incoming, table, saved );
     String sql = builder.open();
     if ( sql != null ) {
       builderModel = QueryModelXml.toXml( builder.model() );

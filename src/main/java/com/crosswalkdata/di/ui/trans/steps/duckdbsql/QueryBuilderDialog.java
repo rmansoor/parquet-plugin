@@ -55,6 +55,7 @@ public class QueryBuilderDialog {
 
   private static final Class<?> PKG = DuckDBSqlMeta.class;
   private static final int TEST_ROWS = 20;
+  private static final int DEFAULT_SAMPLE_ROWS = 1000;
 
   private final Shell parent;
   private final TransMeta transMeta;
@@ -80,6 +81,9 @@ public class QueryBuilderDialog {
   private final Map<String, java.util.List<QueryModel.Column>> described = new LinkedHashMap<>();
   private String result;
   private QueryModel used;
+  /** Sample rows for the stream source, fetched once per builder session; null until asked. */
+  private java.util.List<Object[]> sampleRows;
+  private String sampleNote;
 
   public QueryBuilderDialog( Shell parent, TransMeta transMeta, String stepname, RowMetaInterface incoming,
                              String inputTable ) {
@@ -558,7 +562,12 @@ public class QueryBuilderDialog {
     }
     try ( Connection duckDb = DuckDB.open( null, null ) ) {
       QueryModel m = sourcesOnly();
-      SourceDescriber.describeAll( duckDb, m, incoming, transMeta ); // creates the (empty) stream table
+      boolean usesStream = m.sources.stream().anyMatch( x -> x.type == QueryModel.SourceType.STREAM );
+      if ( usesStream && sampleRows == null ) {
+        fetchSample();
+      }
+      // creates the stream table, holding the sample rows when there are any
+      SourceDescriber.describeAll( duckDb, m, incoming, transMeta, usesStream ? sampleRows : null );
       RowMeta rowMeta = new RowMeta();
       java.util.List<Object[]> rows = new ArrayList<>();
       try ( Statement s = duckDb.createStatement();
@@ -576,12 +585,53 @@ public class QueryBuilderDialog {
           rows.add( row );
         }
       }
-      String note = m.sources.stream().anyMatch( x -> x.type == QueryModel.SourceType.STREAM )
-        ? msg( "QueryBuilder.Test.StreamNote" ) : null;
+      String note = usesStream ? sampleNote : null;
       new PreviewRowsDialog( shell, transMeta, SWT.NONE, stepname, rowMeta, rows, note ).open();
     } catch ( Exception e ) {
       new ErrorDialog( shell, msg( "QueryBuilder.Title" ), msg( "QueryBuilder.Test.Error" ), e );
     }
+  }
+
+  /**
+   * Asks how many rows to take from the steps before this one and runs them in preview mode, like Spoon's Preview.
+   * Cancel or 0 tests with an empty stream. The answer is kept until the builder closes.
+   */
+  private void fetchSample() {
+    sampleRows = new ArrayList<>();
+    sampleNote = msg( "QueryBuilder.Test.StreamNote" );
+    org.pentaho.di.trans.step.StepMeta self = transMeta.findStep( stepname );
+    java.util.List<org.pentaho.di.trans.step.StepMeta> previous =
+      self == null ? new ArrayList<>() : transMeta.findPreviousSteps( self, false );
+    if ( previous.isEmpty() || incoming == null || incoming.isEmpty() ) {
+      return;
+    }
+    String names = previous.stream().map( org.pentaho.di.trans.step.StepMeta::getName )
+      .collect( java.util.stream.Collectors.joining( ", " ) );
+    int size = new org.pentaho.di.ui.core.dialog.EnterNumberDialog( shell, DEFAULT_SAMPLE_ROWS,
+      msg( "QueryBuilder.Sample.Title" ), BaseMessages.getString( PKG, "QueryBuilder.Sample.Message", names ) ).open();
+    if ( size <= 0 ) {
+      return;
+    }
+    String[] stepNames = previous.stream().map( org.pentaho.di.trans.step.StepMeta::getName ).toArray( String[]::new );
+    int[] sizes = new int[ stepNames.length ];
+    Arrays.fill( sizes, size );
+    org.pentaho.di.ui.trans.dialog.TransPreviewProgressDialog progress =
+      new org.pentaho.di.ui.trans.dialog.TransPreviewProgressDialog( shell, transMeta, stepNames, sizes );
+    progress.open();
+    if ( progress.isCancelled() ) {
+      return;
+    }
+    try {
+      for ( String name : stepNames ) {
+        sampleRows.addAll( SourceDescriber.alignRows( incoming, progress.getPreviewRowsMeta( name ),
+          progress.getPreviewRows( name ) ) );
+      }
+    } catch ( Exception e ) {
+      sampleRows.clear();
+      new ErrorDialog( shell, msg( "QueryBuilder.Title" ), msg( "QueryBuilder.Sample.Error" ), e );
+      return;
+    }
+    sampleNote = BaseMessages.getString( PKG, "QueryBuilder.Test.SampleNote", String.valueOf( sampleRows.size() ), names );
   }
 
   private void use() {

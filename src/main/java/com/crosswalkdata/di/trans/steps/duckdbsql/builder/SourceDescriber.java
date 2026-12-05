@@ -69,6 +69,15 @@ public final class SourceDescriber {
    */
   public static void describeAll( Connection duckDb, QueryModel model, RowMetaInterface incoming, VariableSpace space )
     throws KettleException {
+    describeAll( duckDb, model, incoming, space, null );
+  }
+
+  /**
+   * As {@link #describeAll(Connection, QueryModel, RowMetaInterface, VariableSpace)}, loading sample rows (in the
+   * incoming layout) into the stream table so a test shows results from it.
+   */
+  public static void describeAll( Connection duckDb, QueryModel model, RowMetaInterface incoming, VariableSpace space,
+                                  List<Object[]> streamRows ) throws KettleException {
     for ( QueryModel.Source s : model.sources ) {
       s.columns.clear();
       try {
@@ -79,6 +88,11 @@ public final class SourceDescriber {
           List<ParquetRowWriter.Column> columns = com.crosswalkdata.di.trans.steps.duckdbsql.DuckDBSqlMeta
             .inputColumnsFor( incoming, space );
           try ( ParquetRowWriter table = ParquetRowWriter.loadInto( duckDb, s.location, columns ) ) {
+            if ( streamRows != null ) {
+              for ( Object[] row : streamRows ) {
+                table.write( row );
+              }
+            }
             table.endLoad();
           }
           for ( ParquetRowWriter.Column c : columns ) {
@@ -93,5 +107,31 @@ public final class SourceDescriber {
         throw new KettleException( "Source '" + s.alias + "': " + e.getMessage(), e );
       }
     }
+  }
+
+  /**
+   * Preview rows from the steps before this one, rearranged into the incoming layout (matched by field name) with
+   * values in normal storage, ready for the stream table. Fields a sample lacks are left null.
+   */
+  public static List<Object[]> alignRows( RowMetaInterface incoming, RowMetaInterface sampleMeta, List<Object[]> rows )
+    throws KettleException {
+    List<Object[]> out = new java.util.ArrayList<>();
+    if ( rows == null || sampleMeta == null ) {
+      return out;
+    }
+    int[] from = new int[ incoming.size() ];
+    for ( int i = 0; i < from.length; i++ ) {
+      from[ i ] = sampleMeta.indexOfValue( incoming.getValueMeta( i ).getName() );
+    }
+    for ( Object[] row : rows ) {
+      Object[] aligned = new Object[ incoming.size() ];
+      for ( int i = 0; i < from.length; i++ ) {
+        if ( from[ i ] >= 0 && from[ i ] < row.length ) {
+          aligned[ i ] = sampleMeta.getValueMeta( from[ i ] ).convertToNormalStorageType( row[ from[ i ] ] );
+        }
+      }
+      out.add( aligned );
+    }
+    return out;
   }
 }

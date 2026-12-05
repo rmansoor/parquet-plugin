@@ -291,6 +291,44 @@ public class SqlGeneratorTest {
     assertEquals( null, QueryModelXml.parse( "<other/>" ) );
   }
 
+  /** Sample rows from the previous steps are matched to the incoming layout by name and fill the stream table. */
+  @Test
+  public void streamSampleRowsAreTestedAgainst() throws Exception {
+    RowMeta incoming = new RowMeta();
+    incoming.addValueMeta( new ValueMetaInteger( "id" ) );
+    incoming.addValueMeta( new ValueMetaString( "region" ) );
+    RowMeta sample = new RowMeta(); // a different order, an extra field, and a binary-stored string
+    sample.addValueMeta( new ValueMetaString( "extra" ) );
+    ValueMetaString region = new ValueMetaString( "region" );
+    region.setStorageType( org.pentaho.di.core.row.ValueMetaInterface.STORAGE_TYPE_BINARY_STRING );
+    region.setStorageMetadata( new ValueMetaString( "region" ) );
+    sample.addValueMeta( region );
+    sample.addValueMeta( new ValueMetaInteger( "id" ) );
+    List<Object[]> rows = new ArrayList<>();
+    rows.add( new Object[] { "x", "EU".getBytes( "UTF-8" ), 1L } );
+    rows.add( new Object[] { "y", "US".getBytes( "UTF-8" ), 2L } );
+    rows.add( new Object[] { "z", "EU".getBytes( "UTF-8" ), 3L } );
+    List<Object[]> aligned = SourceDescriber.alignRows( incoming, sample, rows );
+    assertEquals( 1L, aligned.get( 0 )[ 0 ] );
+    assertEquals( "EU", aligned.get( 0 )[ 1 ] );
+
+    QueryModel m = new QueryModel();
+    m.sources.add( new QueryModel.Source( "i", QueryModel.SourceType.STREAM, "input" ) );
+    m.outputs.add( new QueryModel.Output( "i.region", null, null ) );
+    m.outputs.add( new QueryModel.Output( "i.id", QueryModel.Aggregate.COUNT, "n" ) );
+    m.sorts.add( new QueryModel.Sort( "region", false ) );
+    try ( Connection duckDb = DuckDB.open( null, null ) ) {
+      SourceDescriber.describeAll( duckDb, m, incoming, new Variables(), aligned );
+      List<String> out = new ArrayList<>();
+      try ( Statement s = duckDb.createStatement(); ResultSet r = s.executeQuery( SqlGenerator.generate( m ) ) ) {
+        while ( r.next() ) {
+          out.add( r.getString( 1 ) + "=" + r.getLong( 2 ) );
+        }
+      }
+      assertEquals( "[EU=2, US=1]", out.toString() );
+    }
+  }
+
   private static List<String> columnsOf( Connection c, String sql ) throws Exception {
     List<String> out = new ArrayList<>();
     try ( Statement s = c.createStatement(); ResultSet r = s.executeQuery( "DESCRIBE " + sql ) ) {
