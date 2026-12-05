@@ -140,9 +140,10 @@ reopens where it was left; SQL edited by hand afterwards is not read back (you a
 Both steps require the **`plugin.duckdb-parquet`** entitlement in this machine's signed PDI activation, checked through
 PDI's shared plugin-licensing runtime (`pentaho-kettle:kettle-license`, `LicenseEnforcement.requireEntitlement`):
 
-* **Where it is checked:** at the start of each step run, before DuckDB is opened or any file is read or written, and
-  before **Get fields** reads a file schema in the input dialog. Preview runs the step, so it is checked too.
-  Opening, editing and saving transformations needs no license.
+* **Where it is checked:** at the start of each step run, before DuckDB is opened or any file is read or written.
+  Preview runs the step, so it is checked too (a 100-row preview without a license is coming with CWDI-162).
+* **Free design time** (CWDI-158/161): opening, editing and saving transformations, **Get fields** (schemas only),
+  and the query builder with **Read columns** and its **Test** (at most 20 rows) need no license, also on PDI CE.
 * **Denied** (no license, core-only, a different plugin's grant, an expired or not-yet-active grant): the step fails
   its initialization, the transformation fails (Pan exits non-zero) and nothing is read or written. The message names
   the step, the entitlement and the runtime's reason.
