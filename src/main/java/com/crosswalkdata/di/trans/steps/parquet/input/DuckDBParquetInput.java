@@ -1,5 +1,6 @@
 package com.crosswalkdata.di.trans.steps.parquet.input;
 
+import com.crosswalkdata.di.trans.steps.parquet.util.PreviewCap;
 import com.crosswalkdata.di.trans.steps.parquet.util.DuckDB;
 import com.crosswalkdata.di.trans.steps.parquet.util.LakeTables;
 import com.crosswalkdata.di.trans.steps.parquet.util.ParquetRowReader;
@@ -22,6 +23,9 @@ import java.sql.SQLException;
 /** Reads Parquet files with an embedded DuckDB engine and emits one PDI row per Parquet row. */
 public class DuckDBParquetInput extends BaseStep implements StepInterface {
 
+  /** The license allowance for this execution (CWDI-162). */
+  private PreviewCap previewCap = PreviewCap.NONE;
+
   private DuckDBParquetInputMeta meta;
   private DuckDBParquetInputData data;
 
@@ -36,7 +40,7 @@ public class DuckDBParquetInput extends BaseStep implements StepInterface {
     data = (DuckDBParquetInputData) sdi;
     // License gate first: no DuckDB engine, file access or other side effect happens before it allows the run.
     try {
-      PluginLicense.require( getStepname() );
+      previewCap = PreviewCap.start( this );
     } catch ( KettleException denied ) {
       logError( denied.getMessage() );
       setErrors( 1 );
@@ -47,6 +51,10 @@ public class DuckDBParquetInput extends BaseStep implements StepInterface {
 
   @Override
   public boolean processRow( StepMetaInterface smi, StepDataInterface sdi ) throws KettleException {
+    if ( previewCap.reached() ) {
+      setOutputDone(); // an input step: stop reading files once the capped preview has its rows
+      return false;
+    }
     if ( first ) {
       first = false;
       if ( !open() ) {
@@ -129,5 +137,14 @@ public class DuckDBParquetInput extends BaseStep implements StepInterface {
       data.sources = null;
     }
     super.dispose( smi, sdi );
+  }
+
+  /** Not-licensed preview (CWDI-162): at most PluginLicense.PREVIEW_ROWS rows leave this step. */
+  @Override
+  public void putRow( org.pentaho.di.core.row.RowMetaInterface rowMeta, Object[] row )
+    throws org.pentaho.di.core.exception.KettleStepException {
+    if ( previewCap.admit() ) {
+      super.putRow( rowMeta, row );
+    }
   }
 }

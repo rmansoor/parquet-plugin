@@ -50,7 +50,8 @@ public class DuckDBParquetOutput extends BaseStep implements StepInterface {
     data = (DuckDBParquetOutputData) sdi;
     // License gate first: no DuckDB engine, file access or other side effect happens before it allows the run.
     try {
-      PluginLicense.require( getStepname() );
+      // Writes files / captures changes: a preview without a license is refused, never capped (CWDI-163).
+      PluginLicense.forStep( this, false );
     } catch ( KettleException denied ) {
       logError( denied.getMessage() );
       setErrors( 1 );

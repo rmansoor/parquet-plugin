@@ -141,7 +141,9 @@ Both steps require the **`plugin.duckdb-parquet`** entitlement in this machine's
 PDI's shared plugin-licensing runtime (`pentaho-kettle:kettle-license`, `LicenseEnforcement.requireEntitlement`):
 
 * **Where it is checked:** at the start of each step run, before DuckDB is opened or any file is read or written.
-  Preview runs the step, so it is checked too (a 100-row preview without a license is coming with CWDI-162).
+* **Preview without a license** (CWDI-162/163): a Spoon Preview, or the query builder's Test sampling, of Parquet
+  Input or DuckDB SQL runs capped at 100 rows and logs why; Parquet Output refuses (it writes files). Real runs
+  (Spoon Run, Pan, Kitchen, Carte, the server) are never capped: they run in full with the license or not at all.
 * **Free design time** (CWDI-158/161): opening, editing and saving transformations, **Get fields** (schemas only),
   and the query builder with **Read columns** and its **Test** (at most 20 rows) need no license, also on PDI CE.
 * **Denied** (no license, core-only, a different plugin's grant, an expired or not-yet-active grant): the step fails
