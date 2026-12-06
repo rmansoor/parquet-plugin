@@ -142,6 +142,7 @@ public class DuckDBSqlDialog extends BaseStepDialog implements StepDialogInterfa
     wCancel = new Button( shell, SWT.PUSH );
     wCancel.setText( msg( "System.Button.Cancel" ) );
     setButtonPositions( new Button[] { wOK, wGet, wPreview, wCancel }, margin, null );
+    org.eclipse.swt.widgets.Control wLicense = com.crosswalkdata.di.trans.steps.parquet.util.LicenseBanner.above( shell, wOK, margin );
 
     Label wlFields = new Label( shell, SWT.LEFT );
     wlFields.setText( msg( "DuckDBSqlDialog.Fields.Label" ) );
@@ -165,7 +166,7 @@ public class DuckDBSqlDialog extends BaseStepDialog implements StepDialogInterfa
     fdFields.left = new FormAttachment( 0, 0 );
     fdFields.right = new FormAttachment( 100, 0 );
     fdFields.top = new FormAttachment( wlFields, margin );
-    fdFields.bottom = new FormAttachment( wOK, -margin * 2 );
+    fdFields.bottom = new FormAttachment( wLicense, -margin * 2 );
     wFields.setLayoutData( fdFields );
 
     wOK.addListener( SWT.Selection, e -> ok() );
