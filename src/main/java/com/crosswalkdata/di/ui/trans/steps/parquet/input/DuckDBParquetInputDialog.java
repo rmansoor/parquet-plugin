@@ -179,6 +179,7 @@ public class DuckDBParquetInputDialog extends BaseStepDialog implements StepDial
     wCancel = new Button( shell, SWT.PUSH );
     wCancel.setText( msg( "System.Button.Cancel" ) );
     setButtonPositions( new Button[] { wOK, wGet, wPreview, wCancel }, margin, null );
+    org.eclipse.swt.widgets.Control wLicense = com.crosswalkdata.di.trans.steps.parquet.util.LicenseBanner.above( shell, wOK, margin );
 
     // Fields
     Label wlFields = new Label( shell, SWT.LEFT );
@@ -204,7 +205,7 @@ public class DuckDBParquetInputDialog extends BaseStepDialog implements StepDial
     fdFields.left = new FormAttachment( 0, 0 );
     fdFields.top = new FormAttachment( wlFields, margin );
     fdFields.right = new FormAttachment( 100, 0 );
-    fdFields.bottom = new FormAttachment( wOK, -margin * 2 );
+    fdFields.bottom = new FormAttachment( wLicense, -margin * 2 );
     wFields.setLayoutData( fdFields );
 
     wOK.addListener( SWT.Selection, e -> ok() );
@@ -327,6 +328,7 @@ public class DuckDBParquetInputDialog extends BaseStepDialog implements StepDial
     DuckDBParquetInputMeta meta = new DuckDBParquetInputMeta();
     getInfo( meta );
     List<ParquetColumn> columns;
+    // Reading the files' schema (no rows) is design time: free without a license (CWDI-161).
     try ( Connection duckDb = DuckDB.open( null, transMeta.environmentSubstitute( meta.getMemoryLimit() ) );
           ParquetSources sources = ParquetSources.resolve( isLake( meta ) ? new String[ 0 ] : meta.getFileNames(), transMeta, duckDb, false,
             new LogChannel( msg( "DuckDBParquetInput.Name" ) ) ) ) {

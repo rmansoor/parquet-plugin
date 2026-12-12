@@ -1,9 +1,11 @@
 package com.crosswalkdata.di.trans.steps.duckdbsql;
 
+import com.crosswalkdata.di.trans.steps.parquet.util.PreviewCap;
 import com.crosswalkdata.di.trans.steps.parquet.input.DuckDBParquetInputField;
 import com.crosswalkdata.di.trans.steps.parquet.util.DuckDB;
 import com.crosswalkdata.di.trans.steps.parquet.util.ParquetRowReader;
 import com.crosswalkdata.di.trans.steps.parquet.util.ParquetRowWriter;
+import com.crosswalkdata.di.trans.steps.parquet.util.PluginLicense;
 import org.pentaho.di.core.exception.KettleException;
 import org.pentaho.di.core.row.RowDataUtil;
 import org.pentaho.di.core.row.RowMeta;
@@ -29,6 +31,9 @@ import java.util.stream.Stream;
  */
 public class DuckDBSql extends BaseStep implements StepInterface {
 
+  /** The license allowance for this execution (CWDI-162). */
+  private PreviewCap previewCap = PreviewCap.NONE;
+
   private DuckDBSqlMeta meta;
   private DuckDBSqlData data;
 
@@ -40,6 +45,14 @@ public class DuckDBSql extends BaseStep implements StepInterface {
   public boolean init( StepMetaInterface smi, StepDataInterface sdi ) {
     meta = (DuckDBSqlMeta) smi;
     data = (DuckDBSqlData) sdi;
+    // License gate first: no DuckDB engine, file access or other side effect happens before it allows the run.
+    try {
+      previewCap = PreviewCap.start( this );
+    } catch ( KettleException denied ) {
+      logError( denied.getMessage() );
+      setErrors( 1 );
+      return false;
+    }
     if ( !super.init( smi, sdi ) ) {
       return false;
     }
@@ -56,6 +69,10 @@ public class DuckDBSql extends BaseStep implements StepInterface {
 
   @Override
   public boolean processRow( StepMetaInterface smi, StepDataInterface sdi ) throws KettleException {
+    if ( previewCap.reached() && data.reader != null ) {
+      setOutputDone(); // input fully loaded; the capped preview has its rows
+      return false;
+    }
     if ( data.reader == null ) {
       if ( data.hasInput && !load() ) {
         return true; // more incoming rows to load
@@ -131,5 +148,14 @@ public class DuckDBSql extends BaseStep implements StepInterface {
       }
     }
     super.dispose( smi, sdi );
+  }
+
+  /** Not-licensed preview (CWDI-162): at most PluginLicense.PREVIEW_ROWS rows leave this step. */
+  @Override
+  public void putRow( org.pentaho.di.core.row.RowMetaInterface rowMeta, Object[] row )
+    throws org.pentaho.di.core.exception.KettleStepException {
+    if ( previewCap.admit() ) {
+      super.putRow( rowMeta, row );
+    }
   }
 }
