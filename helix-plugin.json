@@ -1,0 +1,25 @@
+{
+  "manifestVersion": 1,
+  "id": "parquet-plugin",
+  "name": "Parquet (DuckDB)",
+  "version": "0.0.0",
+  "vendor": "Helix",
+  "description": "Parquet Input, Parquet Output and DuckDB SQL steps, built on an embedded DuckDB.",
+  "kind": "pdi",
+  "license": "plugin.duckdb-parquet",
+  "requires": {
+    "kettle": [
+      "9.4",
+      "10.1",
+      "11.1"
+    ],
+    "java": 11
+  },
+  "provides": {
+    "steps": [
+      "DuckDBParquetInput",
+      "DuckDBParquetOutput",
+      "DuckDBSQL"
+    ]
+  }
+}

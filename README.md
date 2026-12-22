@@ -177,3 +177,11 @@ mvn package     # runs the tests and builds target/parquet-plugin-<version>.zip
 ```
 
 Kettle is a `provided` dependency (compiled against 10.2; the step API used is the same in 9.4–11.x).
+
+## Plugin package (.hpk)
+
+CI also builds `parquet-plugin-<version>.hpk`, the package the Helix Plugin Manager installs (`pdi-plugins install`, Tray,
+the Helix server). Its manifest is [helix-plugin.json](helix-plugin.json); the build writes the version into it. The
+`kettle-lines` job checks that the plugin compiles to the same classes against every Kettle line the manifest names
+(9.4, 10.1, 11.1), so one package serves them all. The package is kept with the build artifacts only; it is not
+published or signed yet.
