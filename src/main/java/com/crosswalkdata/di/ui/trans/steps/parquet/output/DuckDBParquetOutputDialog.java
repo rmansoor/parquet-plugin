@@ -139,6 +139,7 @@ public class DuckDBParquetOutputDialog extends BaseStepDialog implements StepDia
     wCancel = new Button( shell, SWT.PUSH );
     wCancel.setText( msg( "System.Button.Cancel" ) );
     setButtonPositions( new Button[] { wOK, wGet, wCancel }, margin, null );
+    org.eclipse.swt.widgets.Control wLicense = com.crosswalkdata.di.trans.steps.parquet.util.LicenseBanner.above( shell, wOK, margin );
 
     // Fields
     Label wlFields = new Label( shell, SWT.LEFT );
@@ -167,7 +168,7 @@ public class DuckDBParquetOutputDialog extends BaseStepDialog implements StepDia
     fdFields.left = new FormAttachment( 0, 0 );
     fdFields.top = new FormAttachment( wlFields, margin );
     fdFields.right = new FormAttachment( 100, 0 );
-    fdFields.bottom = new FormAttachment( wOK, -margin * 2 );
+    fdFields.bottom = new FormAttachment( wLicense, -margin * 2 );
     wFields.setLayoutData( fdFields );
 
     Label wlHint = new Label( shell, SWT.LEFT | SWT.WRAP );

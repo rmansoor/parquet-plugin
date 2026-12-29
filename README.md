@@ -135,6 +135,28 @@ reopens where it was left; SQL edited by hand afterwards is not read back (you a
 **User guide, step by step with screenshots: [docs/duckdb-sql.md](docs/duckdb-sql.md).**
 `samples/06-revenue-by-country-query-builder.ktr` is the guide's worked example.
 
+## Licensing (pilot, CWDI-140)
+
+Both steps require the **`plugin.duckdb-parquet`** entitlement in this machine's signed PDI activation, checked through
+PDI's shared plugin-licensing runtime (`pentaho-kettle:kettle-license`, `LicenseEnforcement.requireEntitlement`):
+
+* **Where it is checked:** at the start of each step run, before DuckDB is opened or any file is read or written.
+* **Preview without a license** (CWDI-162/163): a Spoon Preview, or the query builder's Test sampling, of Parquet
+  Input or DuckDB SQL runs capped at 100 rows and logs why; Parquet Output refuses (it writes files). Real runs
+  (Spoon Run, Pan, Kitchen, Carte, the server) are never capped: they run in full with the license or not at all.
+* **Free design time** (CWDI-158/161): opening, editing and saving transformations, **Get fields** (schemas only),
+  and the query builder with **Read columns** and its **Test** (at most 20 rows) need no license, also on PDI CE.
+* **Denied** (no license, core-only, a different plugin's grant, an expired or not-yet-active grant): the step fails
+  its initialization, the transformation fails (Pan exits non-zero) and nothing is read or written. The message names
+  the step, the entitlement and the runtime's reason.
+* **A PDI without the licensing runtime** (for example stock PDI CE) is refused with an "upgrade PDI" message;
+  the plugin never runs unlicensed.
+* Nothing is cached: every run re-checks, so expiry and newly imported activations take effect on the next run.
+
+The runtime is a `provided` dependency and is not bundled. During the pilot it is the build of pentaho-kettle PR #153
+vendored in `vendor/m2`; replace it with the approved released version before shipping.
+`pilot/license-e2e/run-matrix.sh` re-runs the end-to-end allow/deny matrix with test activations.
+
 ## Metadata injection
 
 Both steps support metadata injection for every setting and for the files and fields tables.

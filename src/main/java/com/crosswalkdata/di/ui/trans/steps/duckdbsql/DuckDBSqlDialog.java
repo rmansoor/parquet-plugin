@@ -142,6 +142,7 @@ public class DuckDBSqlDialog extends BaseStepDialog implements StepDialogInterfa
     wCancel = new Button( shell, SWT.PUSH );
     wCancel.setText( msg( "System.Button.Cancel" ) );
     setButtonPositions( new Button[] { wOK, wGet, wPreview, wCancel }, margin, null );
+    org.eclipse.swt.widgets.Control wLicense = com.crosswalkdata.di.trans.steps.parquet.util.LicenseBanner.above( shell, wOK, margin );
 
     Label wlFields = new Label( shell, SWT.LEFT );
     wlFields.setText( msg( "DuckDBSqlDialog.Fields.Label" ) );
@@ -165,7 +166,7 @@ public class DuckDBSqlDialog extends BaseStepDialog implements StepDialogInterfa
     fdFields.left = new FormAttachment( 0, 0 );
     fdFields.right = new FormAttachment( 100, 0 );
     fdFields.top = new FormAttachment( wlFields, margin );
-    fdFields.bottom = new FormAttachment( wOK, -margin * 2 );
+    fdFields.bottom = new FormAttachment( wLicense, -margin * 2 );
     wFields.setLayoutData( fdFields );
 
     wOK.addListener( SWT.Selection, e -> ok() );
@@ -241,6 +242,7 @@ public class DuckDBSqlDialog extends BaseStepDialog implements StepDialogInterfa
    * When the SQL was written or changed by hand, asks first, because choosing Use SQL replaces it.
    */
   private void buildQuery() {
+    // Building a query is design time: free without a license (CWDI-161). Test shows at most 20 rows.
     QueryModel saved = QueryModelXml.parse( builderModel );
     String current = normalise( wSql.getText() );
     String warning = null;
@@ -289,6 +291,7 @@ public class DuckDBSqlDialog extends BaseStepDialog implements StepDialogInterfa
     getInfo( meta );
     meta.setFields( null );
     try {
+      // Describing the query reads schemas only, no rows: design time, free without a license (CWDI-161).
       showFields( meta.effectiveFields( transMeta.getPrevStepFields( stepname ), transMeta ) );
       input.setChanged();
     } catch ( Exception e ) {
